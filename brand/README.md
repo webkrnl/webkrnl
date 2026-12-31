@@ -21,7 +21,7 @@
 
 `#3f8a5c` has a contrast of only 4.2:1 on white. For text on a light background, use `#1f5a37`: the same green, but darker.
 
-The website is green, and not only its accent. The header is a sheet from `#1f5a37` to `#2a6843`. The page and the panels are light or dark tints of the same green. The high-contrast themes have plain colors.
+On the website, four parts are green: the header, the bar below it and the two sidebars. They go from `#1f5a37` to `#2a6843`, with white text. The rest has the grays of the mark. The high-contrast themes have plain colors.
 
 ## Sizes
 

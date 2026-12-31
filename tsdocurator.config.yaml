@@ -15,9 +15,9 @@ theme:
     heading: '"Fredericka the Great", serif'
     body: '"Moderustic", sans-serif'
     code: '"M PLUS 1 Code", monospace'
-  # The colors, the corners and the spaces come from the logo (brand/README.md). The green is in the page, the
-  # panels, the borders and the headings, and not only in the accent. Each text has a contrast of 4.5:1 or more on
-  # its background, so the green for text on light colors is darker than the one of the logo.
+  # The colors, the corners and the spaces come from the logo (brand/README.md). The page is gray. The header, the
+  # bar below it and the two sidebars are green, and docs/site-assets/style.css has their colors. Each text has a
+  # contrast of 4.5:1 or more on its background, so the green for text on light colors is darker than the one of the logo.
   css: './docs/site-assets/style.css'
   # The first accent is the one that a new reader sees as selected.
   accents:
@@ -29,29 +29,24 @@ theme:
     violet: { label: Violet, light: '#5b3391', dark: '#c4a5f0' }
   tokens:
     base:
-      color.page: '#e3f0e8'
-      color.page-image: 'linear-gradient(180deg, #edf6f0, #cbe2d4)'
+      color.page: '#f3f4f5'
+      color.page-image: 'linear-gradient(180deg, #f3f4f5, #cdd0d4)'
       color.surface: '#ffffff'
       color.surface-solid: '#ffffff'
-      color.surface-raised: '#cde4d6'
-      color.panel: 'linear-gradient(180deg, #c9e2d3, #b2d3c0)'
-      color.panel-solid: '#c9e2d3'
-      color.text: '#13231a'
-      color.text-muted: '#2b4635'
-      color.border: 'rgba(31, 90, 55, 0.34)'
-      color.border-strong: '#1f5a37'
+      color.surface-raised: '#e4e5e7'
+      color.panel: 'linear-gradient(180deg, #e4e5e7, #cdd0d4 50%, #e4e5e7)'
+      color.panel-solid: '#e4e5e7'
+      color.text: '#1f2124'
+      color.text-muted: '#43474d'
+      color.border: 'rgba(31, 33, 36, 0.2)'
+      color.border-strong: '#1f2124'
       color.primary: '#1f5a37'
       color.on-primary: '#ffffff'
       color.accent-line: '#3f8a5c'
-      color.meta: '#1f5a37'
-      color.logo: '#1f5a37'
+      color.meta: '#43474d'
+      color.logo: '#1f2124'
       color.on-logo: '#ffffff'
       color.focus: '#1f5a37'
-      color.danger: '#931c16'
-      color.success: '#17582a'
-      color.scrim: 'rgba(19, 35, 26, 0.45)'
-      color.code-border: 'rgba(63, 138, 92, 0.5)'
-      color.code-divider: '#cde4d6'
       font.size.title: 2.125rem
       font.size.prose: 1.0625rem
       font.size.label: 1rem
@@ -71,31 +66,28 @@ theme:
       radius.badge: 8px
       radius.logo: 3px
     dark:
-      color.page: '#0f2017'
-      color.page-image: 'linear-gradient(150deg, #1d4d31, #132d1f 45%, #0f2017)'
-      color.surface: 'rgba(15, 32, 23, 0.72)'
-      color.surface-solid: '#0f2017'
-      color.surface-raised: 'rgba(63, 138, 92, 0.2)'
-      color.panel: 'linear-gradient(180deg, rgba(36, 95, 61, 0.6), rgba(27, 68, 43, 0.6))'
-      color.panel-solid: '#1a3b28'
-      color.text: '#ecf6f0'
-      color.text-muted: '#c3dfce'
-      color.border: 'rgba(116, 185, 142, 0.34)'
-      color.border-strong: '#74b98e'
+      color.page: '#17191c'
+      color.page-image: 'linear-gradient(160deg, #36393e, #17191c)'
+      color.surface: 'rgba(23, 25, 28, 0.72)'
+      color.surface-solid: '#17191c'
+      color.surface-raised: 'rgba(31, 33, 36, 0.6)'
+      color.panel: 'linear-gradient(180deg, #393c42, #1f2124)'
+      color.panel-solid: '#1f2124'
+      color.text: '#e4e5e7'
+      color.text-muted: '#cdd0d4'
+      color.border: 'rgba(205, 208, 212, 0.22)'
+      color.border-strong: '#e4e5e7'
       color.primary: '#74b98e'
-      color.on-primary: '#0f2017'
-      color.accent-line: '#74b98e'
-      color.meta: '#b9dec8'
-      color.logo: '#74b98e'
-      color.on-logo: '#0f2017'
-      color.focus: '#b9dec8'
-      color.danger: '#ffc9c5'
-      color.success: '#a9dfb6'
-      color.code-bg: '#0a1710'
-      color.code-border: 'rgba(116, 185, 142, 0.3)'
-      color.code-divider: '#1f4a31'
-      glass.rim: 'inset 0 1px 0 rgba(165, 211, 183, 0.4), inset 0 0 0 1px rgba(116, 185, 142, 0.24)'
-      glass.sheen: 'linear-gradient(165deg, rgba(165, 211, 183, 0.1), rgba(165, 211, 183, 0.02) 38%)'
+      color.on-primary: '#17191c'
+      color.accent-line: '#3f8a5c'
+      color.meta: '#cdd0d4'
+      color.logo: '#e4e5e7'
+      color.on-logo: '#17191c'
+      color.focus: '#74b98e'
+      color.code-bg: '#17191c'
+      color.code-divider: '#43474d'
+      glass.rim: 'inset 0 1px 0 rgba(228, 229, 231, 0.34), inset 0 0 0 1px rgba(205, 208, 212, 0.14)'
+      glass.sheen: 'linear-gradient(165deg, rgba(228, 229, 231, 0.12), rgba(228, 229, 231, 0.02) 38%)'
     # The high-contrast themes have a plain page.
     contrast:
       color.page-image: none
