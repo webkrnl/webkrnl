@@ -113,6 +113,13 @@ async function startRegistry(uploads: Map<string, IUpload>): Promise<Server> {
       });
       return;
     }
+    if (version !== null) {
+      // The new `jsr` program asks first. The answer 200 means that the version is there, so it skips it.
+      const [, scope = '', name = '', number = ''] = version;
+      const isThere = uploads.get(`@${scope}/${name}`)?.version === number;
+      send(isThere ? 200 : 404, isThere ? { version: number } : { code: 'packageVersionNotFound' });
+      return;
+    }
     if (pathname.startsWith('/api/')) {
       send(200, { githubRepository: null });
       return;
@@ -150,13 +157,13 @@ async function startRegistry(uploads: Map<string, IUpload>): Promise<Server> {
  * @param {readonly string[]} args The arguments.
  * @param {string} cwd The folder.
  * @param {string} registry The address of the server.
- * @returns {Promise<string | undefined>} What Deno wrote, when it failed.
+ * @returns {Promise<{ isDone: boolean, text: string }>} The result, and what Deno wrote.
  */
 function runDeno(
   args: readonly string[],
   cwd: string,
   registry: string,
-): Promise<string | undefined> {
+): Promise<{ isDone: boolean; text: string }> {
   return new Promise((done) => {
     const child = spawn(denoProgram(), args, {
       cwd,
@@ -167,9 +174,11 @@ function runDeno(
     for (const stream of [child.stdout, child.stderr]) {
       stream.on('data', (chunk: Buffer) => lines.push(chunk.toString()));
     }
-    child.on('error', () => done('Deno did not start. Install it, or set the variable DENO.'));
+    child.on('error', () =>
+      done({ isDone: false, text: 'Deno did not start. Install it, or set the variable DENO.' }),
+    );
     child.on('close', (code) =>
-      done(code === 0 ? undefined : lines.join('').replace(PROGRESS, '')),
+      done({ isDone: code === 0, text: lines.join('').replace(PROGRESS, '') }),
     );
   });
 }
@@ -204,13 +213,13 @@ for (const entry of entries) {
 Deno.exit(0);
 `,
   );
-  const failed = await runDeno(
+  const { isDone, text } = await runDeno(
     ['run', '--allow-all', '--no-lock', '--no-config', 'load.js'],
     folder,
     registry,
   );
   console.log(`${entries.length} entry points for Deno`);
-  return failed === undefined ? [] : [failed];
+  return isDone ? [] : [text];
 }
 
 const folder = mkdtempSync(join(tmpdir(), 'webkrnl-check-jsr-'));
@@ -222,12 +231,11 @@ try {
   const packages = releasePackages();
   const staged = join(folder, 'packages');
   stageForJsr(staged, packages);
-  const failed = await runDeno(
+  const { isDone, text } = await runDeno(
     ['publish', '--no-check', '--allow-dirty', '--token', 'a-token-for-the-check'],
     staged,
     registry,
   );
-  if (failed !== undefined) problems.push(failed);
   for (const { manifest } of packages) {
     const upload = uploads.get(manifest.name);
     if (upload === undefined) {
@@ -237,6 +245,8 @@ try {
     problems.push(...findBrokenImports(upload.files).map((line) => `${manifest.name} ${line}`));
   }
   console.log(`${uploads.size} packages arrived`);
+  // Deno can also end with no error and send nothing. Its text gives the reason.
+  if (!isDone || uploads.size < packages.length) problems.unshift(text);
   if (problems.length === 0) problems.push(...(await loadPackages(uploads, folder, registry)));
 } finally {
   server.close();
