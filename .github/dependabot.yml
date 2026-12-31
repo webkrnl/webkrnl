@@ -3,6 +3,8 @@ updates:
   # The pnpm workspace: one root lockfile covers every package in packages/*.
   - package-ecosystem: 'npm'
     directory: '/'
+    # A change goes to staging first. A release brings it to main.
+    target-branch: 'staging'
     schedule:
       interval: 'weekly'
     open-pull-requests-limit: 10
@@ -46,5 +48,7 @@ updates:
 
   - package-ecosystem: 'github-actions'
     directory: '/'
+    # A change goes to staging first. A release brings it to main.
+    target-branch: 'staging'
     schedule:
       interval: 'weekly'
