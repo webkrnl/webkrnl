@@ -23,6 +23,7 @@ import type {
   ISyncOptions,
   TConflictStrategy,
 } from '../../sync/sync.types';
+import { TWO_TABS_WAIT_MS } from '../conformance.const';
 import { needWebLocks } from '../conformance.io';
 import type { IRunningState, IStateConformanceOptions } from '../conformance.types';
 import {
@@ -55,8 +56,8 @@ const todosOf = (state: IRunningState, handlers: Omit<IEntityDefinition<ITodo>, 
 /** An error of the server with an HTTP status. */
 const httpError = (status: number) => Object.assign(new Error(`status ${status}`), { status });
 
-const emptyOutbox = (state: IRunningState) =>
-  waitUntil(() => state.sync.commands.outbox().length === 0, 'The empty outbox');
+const emptyOutbox = (state: IRunningState, timeoutMs?: number) =>
+  waitUntil(() => state.sync.commands.outbox().length === 0, 'The empty outbox', timeoutMs);
 
 /** Sets the connection, and waits until the units saw it. */
 const setOnline = async (state: IRunningState, online: boolean) => {
@@ -400,9 +401,13 @@ export function syncRules(options: IStateConformanceOptions): readonly IConforma
               await waitUntil(
                 () => second.sync.commands.outbox().length === count,
                 'The outbox in the second tab',
+                TWO_TABS_WAIT_MS,
               );
               await Promise.all([setOnline(first, true), setOnline(second, true)]);
-              await Promise.all([emptyOutbox(first), emptyOutbox(second)]);
+              await Promise.all([
+                emptyOutbox(first, TWO_TABS_WAIT_MS),
+                emptyOutbox(second, TWO_TABS_WAIT_MS),
+              ]);
               assertSame([...pushed].sort(), [...ids].sort(), 'The list of the pushed ids');
             }),
           );
