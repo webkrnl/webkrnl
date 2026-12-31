@@ -8,8 +8,8 @@
 @media (forced-colors: none) {
   :root:not([data-contrast='more']) {
     /*
-     * The light theme has the green of the letters in the light logo, with dark text. The dark theme has a deep green,
-     * with light text. The menus and the controls of a green part are in it, so they get these colors too.
+     * In the light theme, the header and the bar have the green of the letters in the light logo, and the sidebars have a
+     * pale green. All their text is dark. The dark theme has a deep green, with light text. The menus and the controls of a green part are in it, so they get these colors too.
      */
     & :is(.tdc-header, .tdc-bar, .tdc-sidebar, .tdc-rail) {
       --ds-color-page: light-dark(#74b98e, #1f5a37);
@@ -30,6 +30,15 @@
       --ds-color-danger: light-dark(#6b100b, #ffd0cc);
       --ds-glass-sheen: none;
       --tdc-accent-text: light-dark(#1f2124, #cfeada);
+    }
+
+    &[data-color-scheme='light'] :is(.tdc-sidebar, .tdc-rail) {
+      --ds-color-page: #d6ece0;
+      --ds-color-surface: #d6ece0;
+      --ds-color-surface-solid: #d6ece0;
+      --ds-color-surface-raised: #c3e0cf;
+      --ds-color-panel: linear-gradient(#e3f2e8, #d6ece0);
+      --ds-color-panel-solid: #d6ece0;
     }
 
     & :is(.tdc-header, .tdc-sidebar, .tdc-rail) {
@@ -59,8 +68,8 @@
     /* The page that you read has a label in the navigation. */
     & :is(.tdc-side-list, .tdc-side-tree) a[aria-current] {
       border-radius: var(--ds-radius-sm);
-      background: light-dark(#ffffff, #cfeada);
-      box-shadow: 0 0 0 0.25rem light-dark(#ffffff, #cfeada);
+      background: light-dark(#74b98e, #cfeada);
+      box-shadow: 0 0 0 0.25rem light-dark(#74b98e, #cfeada);
       color: light-dark(#1f2124, #13231a);
     }
 
