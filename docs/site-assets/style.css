@@ -7,27 +7,29 @@
  */
 @media (forced-colors: none) {
   :root:not([data-contrast='more']) {
-    /* A green part is dark in the light theme too. Its menus and its controls are in it, so they get its colors. */
+    /*
+     * The light theme has the green of the letters in the light logo, with dark text. The dark theme has a deep green,
+     * with light text. The menus and the controls of a green part are in it, so they get these colors too.
+     */
     & :is(.tdc-header, .tdc-bar, .tdc-sidebar, .tdc-rail) {
-      color-scheme: dark;
-      --ds-color-page: #1f5a37;
-      --ds-color-surface: #1f5a37;
-      --ds-color-surface-solid: #1f5a37;
-      --ds-color-surface-raised: #2a6843;
-      --ds-color-panel: linear-gradient(180deg, #2a6843, #1f5a37);
-      --ds-color-panel-solid: #2a6843;
-      --ds-color-text: #ffffff;
-      --ds-color-text-muted: #dcefe3;
-      --ds-color-border: rgba(220, 239, 227, 0.42);
-      --ds-color-border-strong: #ffffff;
-      --ds-color-primary: #cfeada;
-      --ds-color-on-primary: #13231a;
-      --ds-color-accent-line: #a5d3b7;
-      --ds-color-meta: #cfeada;
-      --ds-color-focus: #ffffff;
-      --ds-color-danger: #ffd0cc;
+      --ds-color-page: light-dark(#74b98e, #1f5a37);
+      --ds-color-surface: light-dark(#74b98e, #1f5a37);
+      --ds-color-surface-solid: light-dark(#74b98e, #1f5a37);
+      --ds-color-surface-raised: light-dark(#93caa7, #2a6843);
+      --ds-color-panel: linear-gradient(light-dark(#74b98e, #2a6843), light-dark(#74b98e, #1f5a37));
+      --ds-color-panel-solid: light-dark(#74b98e, #2a6843);
+      --ds-color-text: light-dark(#1f2124, #ffffff);
+      --ds-color-text-muted: light-dark(#1f2124, #dcefe3);
+      --ds-color-border: light-dark(rgba(31, 33, 36, 0.4), rgba(220, 239, 227, 0.42));
+      --ds-color-border-strong: light-dark(#1f2124, #ffffff);
+      --ds-color-primary: light-dark(#1f2124, #cfeada);
+      --ds-color-on-primary: light-dark(#ffffff, #13231a);
+      --ds-color-accent-line: light-dark(#1f2124, #a5d3b7);
+      --ds-color-meta: light-dark(#1f2124, #cfeada);
+      --ds-color-focus: light-dark(#1f2124, #ffffff);
+      --ds-color-danger: light-dark(#6b100b, #ffd0cc);
       --ds-glass-sheen: none;
-      --tdc-accent-text: #cfeada;
+      --tdc-accent-text: light-dark(#1f2124, #cfeada);
     }
 
     & :is(.tdc-header, .tdc-sidebar, .tdc-rail) {
@@ -40,32 +42,33 @@
 
     /* The header and the bar are one sheet. */
     & .tdc-header::before {
-      background: linear-gradient(90deg, #1f5a37, #2a6843 55%, #1f5a37);
+      background: linear-gradient(
+        90deg,
+        light-dark(#74b98e, #1f5a37),
+        light-dark(#74b98e, #2a6843) 55%,
+        light-dark(#74b98e, #1f5a37)
+      );
       opacity: 1;
     }
 
-    /* The logo is on the green sheet, so it is always the one for dark backgrounds. */
-    & .tdc-header .tdc-logo-light {
-      display: none;
-    }
-
-    & .tdc-header .tdc-logo-dark {
-      display: inline;
+    /* Without this, the scroll bar of a sidebar is a white strip between the green and the page. */
+    &[data-color-scheme='light']:not([data-glass='on']) :is(.tdc-sidebar, .tdc-rail) {
+      scrollbar-color: #1f5a37 transparent;
     }
 
     /* The page that you read has a label in the navigation. */
     & :is(.tdc-side-list, .tdc-side-tree) a[aria-current] {
       border-radius: var(--ds-radius-sm);
-      background: var(--ds-color-primary);
-      box-shadow: 0 0 0 0.25rem var(--ds-color-primary);
-      color: var(--ds-color-on-primary);
+      background: light-dark(#ffffff, #cfeada);
+      box-shadow: 0 0 0 0.25rem light-dark(#ffffff, #cfeada);
+      color: light-dark(#1f2124, #13231a);
     }
 
     /* An accent can be almost the green of the sidebar, so each one has a light ring. The selected one has a thicker ring. */
     & .tdc-rail .tdc-swatches label {
       background:
         linear-gradient(var(--tdc-swatch) 0 0) content-box,
-        #dcefe3 padding-box;
+        #ffffff padding-box;
     }
 
     /* The title of a page has a gradient. */
