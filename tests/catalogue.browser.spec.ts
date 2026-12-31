@@ -1,0 +1,120 @@
+/**
+ * The whole catalogue in a browser: two tabs of one site (two kernels joined by
+ * the Window transport). A setting that changes in one tab also changes the
+ * locale of Translation and the theme of the Design System in the other tab. In
+ * the other tab, Analytics sends nothing until the analytics grant reaches it.
+ */
+import { APPEARANCE_SETTINGS } from '@webkrnl/branding';
+import { createBranding, type ITranslationControl } from '@webkrnl/branding';
+import { Kernel, type ISubsystemDefinition } from '@webkrnl/core';
+import {
+  createDiagnostics,
+  type IAnalyticsBatch,
+  type IAnalyticsControl,
+} from '@webkrnl/diagnostics';
+import { createSecurity, type IConsentControl } from '@webkrnl/security';
+import { createState, type IDeviceControl, type ISettingsControl } from '@webkrnl/state';
+import { createTransport, type IWindowTransportControl } from '@webkrnl/transport';
+import { afterEach, describe, expect, it } from 'vitest';
+
+const kernels: Kernel[] = [];
+const roots: HTMLElement[] = [];
+afterEach(async () => {
+  for (const kernel of kernels.splice(0)) await kernel.stop();
+  for (const root of roots.splice(0)) root.remove();
+});
+
+async function tab(channel: string, batches: IAnalyticsBatch[]) {
+  // Each tab gets its own root element: the two kernels share one document here.
+  const root = document.createElement('div');
+  document.body.append(root);
+  roots.push(root);
+  // The Transport subsystem: the Queue routes, and the hub joins the two tabs (`transport/window`).
+  const transportGroup = createTransport({ hub: { channel }, network: false });
+  const kernel = new Kernel(
+    [
+      createState({
+        settings: { definitions: APPEARANCE_SETTINGS },
+        storage: false,
+        sync: false,
+      }),
+      transportGroup.subsystem,
+      createSecurity({ crypto: false }),
+      createBranding({
+        translation: {
+          supportedLocales: ['en', 'de'],
+          languages: () => ['en'],
+          catalogs: [
+            {
+              locale: 'en',
+              namespace: 'common',
+              messages: { saved: 'Saved {n, plural, one {# file} other {# files}}' },
+            },
+            {
+              locale: 'de',
+              namespace: 'common',
+              messages: { saved: '{n, plural, one {# Datei} other {# Dateien}} gespeichert' },
+            },
+          ],
+        },
+        designSystem: { root, storage: null },
+      }),
+      createDiagnostics({
+        logger: false,
+        analytics: { send: async (batch) => void batches.push(batch), random: () => 0 },
+      }),
+    ] as ISubsystemDefinition[],
+    { router: transportGroup.router },
+  );
+  kernels.push(kernel);
+  await kernel.start();
+  const transport = kernel.unit<IWindowTransportControl>('transport/window').control!;
+  await expect.poll(() => transport.views.state.getSnapshot().connection).toBe('connected');
+  return {
+    settings: kernel.unit<ISettingsControl>('state/settings').control!,
+    i18n: kernel.unit<ITranslationControl>('branding/translation').control!,
+    analytics: kernel.unit<IAnalyticsControl>('diagnostics/analytics').control!,
+    consent: kernel.unit<IConsentControl>('security/consent').control!,
+    globalState: kernel.unit<IDeviceControl>('state/device').control!,
+    root,
+  };
+}
+
+describe('the gate in the browser: two tabs', () => {
+  it('a setting in one tab changes the other, and Analytics waits for the grant', async () => {
+    const channel = `catalogue-gate-${crypto.randomUUID()}`;
+    const batchesB: IAnalyticsBatch[] = [];
+    const a = await tab(channel, []);
+    const b = await tab(channel, batchesB);
+    await b.i18n.commands.ready();
+    expect(b.i18n.views.state.getSnapshot().compiler).toBe('dedicated');
+    expect(b.i18n.commands.t('saved', { n: 2 })).toBe('Saved 2 files');
+
+    // A setting changed in tab A changes Translation in tab B.
+    await a.settings.commands.set('locale', 'de');
+    await expect.poll(() => b.i18n.views.state.getSnapshot().locale).toBe('de');
+    await b.i18n.commands.ready();
+    expect(b.i18n.commands.t('saved', { n: 2 })).toBe('2 Dateien gespeichert');
+
+    // An appearance setting changed in tab A changes the theme of tab B. The
+    // locale gives its language.
+    await a.settings.commands.set('appearance.colorScheme', 'dark');
+    await expect.poll(() => b.root.getAttribute('data-color-scheme')).toBe('dark');
+    expect(b.root.getAttribute('lang')).toBe('de');
+    expect(b.root.style.getPropertyValue('--ds-color-surface')).toBe('#121316');
+
+    // Analytics in tab B sends nothing until the grant made in tab A arrives.
+    b.analytics.commands.track('before');
+    await b.analytics.commands.flush();
+    expect(batchesB).toEqual([]);
+    a.settings.commands.enableAnalytics();
+    await expect.poll(() => b.consent.commands.isGranted('analytics')).toBe(true);
+    await expect.poll(() => b.analytics.views.state.getSnapshot().collecting).toBe(true);
+    b.analytics.commands.track('after');
+    await b.analytics.commands.flush();
+    expect(batchesB.flatMap((batch) => batch.events.map((e) => e.name))).toEqual(['after']);
+
+    // Both tabs count each other.
+    await expect.poll(() => a.globalState.views.state.getSnapshot().tabs).toBeGreaterThanOrEqual(2);
+  });
+});

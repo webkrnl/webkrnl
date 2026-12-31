@@ -1,0 +1,48 @@
+name: Proposal (a new subsystem, a new feature, or a change of the design)
+description: A new subsystem, a new feature, or a change of the design. Agree on it here before you write code.
+labels: ['proposal']
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: Summary
+      description: What does it add or change, and for whom? Write one or two sentences.
+    validations:
+      required: true
+  - type: dropdown
+    id: kind
+    attributes:
+      label: Kind
+      options:
+        - A new subsystem
+        - A feature of an existing subsystem
+        - A change of the design
+        - A browser API behind a control interface
+    validations:
+      required: true
+  - type: input
+    id: subsystem
+    attributes:
+      label: Subsystem (its name, or a name for the new one)
+      placeholder: 'consent'
+    validations:
+      required: true
+  - type: textarea
+    id: design
+    attributes:
+      label: Design
+      description: The scope, the state, the commands, the views and the dependencies.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives
+      description: Which other designs are possible, and why is this one better?
+  - type: textarea
+    id: done
+    attributes:
+      label: Test
+      description: Which test shows that the work is complete?
+    validations:
+      required: true

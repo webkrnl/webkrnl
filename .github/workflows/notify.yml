@@ -1,0 +1,52 @@
+# Sends the result of a run: a summary to Telegram, and the details to Zulip.
+#
+#   main, docs/main and fixes/**                         each run of CI, Release and Docs, passed or failed
+#   gh workflow run notify.yml -f run=<id>               the messages of an old run, for a test
+#
+# A service with no secrets gets no message, and the job still passes. A run of a pull request sends
+# nothing, because its code and its names can come from anybody.
+
+name: Notify
+
+on:
+  workflow_run:
+    workflows: [CI, Release, Docs]
+    types: [completed]
+    branches: [main, docs/main, 'fixes/**']
+  workflow_dispatch:
+    inputs:
+      run:
+        description: The id of a run
+        required: true
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  notify:
+    name: Telegram and Zulip
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.event != 'pull_request' &&
+      github.event.workflow_run.conclusion != 'skipped' &&
+      github.event.workflow_run.head_repository.full_name == github.repository)
+    runs-on: ubuntu-latest
+    steps:
+      # The default branch, and never the code of the run.
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - run: node scripts/notify.ts --run "$RUN"
+        env:
+          RUN: ${{ github.event.workflow_run.id || inputs.run }}
+          GITHUB_TOKEN: ${{ github.token }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          ZULIP_SITE: ${{ secrets.ZULIP_SITE }}
+          ZULIP_BOT_EMAIL: ${{ secrets.ZULIP_BOT_EMAIL }}
+          ZULIP_API_KEY: ${{ secrets.ZULIP_API_KEY }}
+          ZULIP_CHANNEL: ${{ vars.ZULIP_CHANNEL }}

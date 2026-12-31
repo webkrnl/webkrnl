@@ -1,0 +1,22 @@
+// The private Worker: the internal pages. It has no address, and only the public Worker can ask it.
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "webkrnl-internal",
+  "main": "src/internal.ts",
+  "compatibility_date": "2026-12-17",
+  "workers_dev": false,
+  "preview_urls": false,
+  "assets": {
+    "directory": "../../docs-site/site-protected",
+    "binding": "ASSETS",
+    "html_handling": "none",
+    "not_found_handling": "none",
+    // No file goes out without the code of src/internal.ts.
+    "run_worker_first": true
+  },
+  "observability": {
+    "enabled": true,
+    "logs": { "enabled": true, "invocation_logs": false },
+    "traces": { "enabled": false }
+  }
+}

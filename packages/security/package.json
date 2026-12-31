@@ -1,0 +1,55 @@
+{
+  "name": "@webkrnl/security",
+  "version": "0.1.0-rc.2",
+  "description": "The Security subsystem of WebKrnl: Auth, Crypto and Consent, as its features.",
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./conformance": "./src/conformance/index.ts",
+    "./crypto-worker": "./src/crypto/processor/processor.worker.ts"
+  },
+  "files": [
+    "dist"
+  ],
+  "sideEffects": false,
+  "peerDependencies": {
+    "@webkrnl/core": "workspace:*"
+  },
+  "devDependencies": {
+    "@webkrnl/core": "workspace:*",
+    "@webkrnl/state": "workspace:*",
+    "@webkrnl/transport": "workspace:*"
+  },
+  "license": "ISC",
+  "publishConfig": {
+    "main": "./dist/index.js",
+    "types": "./dist/index.d.ts",
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "import": "./dist/index.js"
+      },
+      "./conformance": {
+        "types": "./dist/conformance/index.d.ts",
+        "import": "./dist/conformance/index.js"
+      },
+      "./crypto-worker": {
+        "types": "./dist/crypto/processor/processor.worker.d.ts",
+        "import": "./dist/crypto/processor/processor.worker.js"
+      }
+    },
+    "access": "public"
+  },
+  "author": "MathAid",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/webkrnl/webkrnl.git",
+    "directory": "packages/security"
+  },
+  "homepage": "https://github.com/webkrnl/webkrnl/tree/main/packages/security#readme",
+  "bugs": {
+    "url": "https://github.com/webkrnl/webkrnl/issues"
+  }
+}

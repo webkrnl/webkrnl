@@ -1,0 +1,19 @@
+/* The title of a page has a gradient. A theme with high contrast keeps the plain color. */
+@media (prefers-contrast: no-preference) and (forced-colors: none) {
+  :root:not([data-contrast='more']) .tdc-title h1 {
+    background-image: linear-gradient(160deg, var(--ds-color-primary), var(--ds-color-text) 60%);
+    background-clip: text;
+    color: transparent;
+  }
+}
+
+/* The name in the logo is small. At the size of the theme (32 px), nobody can read it. */
+.tdc-logo-image {
+  block-size: 3rem;
+}
+
+@media (max-width: 767px) {
+  .tdc-logo-image {
+    block-size: 2.5rem;
+  }
+}

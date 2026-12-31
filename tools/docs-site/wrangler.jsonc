@@ -1,0 +1,30 @@
+// The public Worker: the docs of WebKrnl, and the sign-in. README.md has the setup.
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "webkrnl",
+  "main": "src/site.ts",
+  "compatibility_date": "2026-12-17",
+  // The domain is in the Cloudflare account, so the deploy makes its DNS record. Another address
+  // would be another origin, and the sign-in of GitHub knows only one.
+  "routes": [{ "pattern": "webkrnl.mathaid.dev", "custom_domain": true }],
+  "workers_dev": false,
+  "preview_urls": false,
+  "assets": {
+    "directory": "../../docs-site/site",
+    "binding": "ASSETS",
+    // The addresses keep their ".html", as the links and the scripts of the site write them.
+    "html_handling": "none",
+    "not_found_handling": "none",
+    "run_worker_first": ["/auth/*", "/protected/*"]
+  },
+  // Only the export "files" gives a file, and only this Worker can name it.
+  "services": [{ "binding": "INTERNAL", "service": "webkrnl-internal", "entrypoint": "files" }],
+  // The deploy gives the secrets: GITHUB_CLIENT_ID, GITHUB_CLIENT_SECRET, SESSION_KEY and READERS.
+  "observability": {
+    "enabled": true,
+    // An invocation log has the address of each request, and /auth/callback has a code in it.
+    // The Worker writes a log of its own for each error. A trace has the address too, so there is none.
+    "logs": { "enabled": true, "invocation_logs": false },
+    "traces": { "enabled": false }
+  }
+}

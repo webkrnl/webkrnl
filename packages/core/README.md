@@ -1,0 +1,452 @@
+# <picture><source media="(prefers-color-scheme: dark)" srcset="../../brand/krnl-mark-dark.svg"><img src="../../brand/krnl-mark-light.svg" alt="" height="28"></picture> @webkrnl/core
+
+> **Release candidate (`0.1.0-rc.2`).** Published to [GitHub Packages](https://github.com/orgs/webkrnl/packages/npm/package/core) and [JSR](https://jsr.io/@webkrnl/core).
+
+The kernel of the platform. Every other `@webkrnl/*` package is built on it.
+
+`@webkrnl/core` defines what a **subsystem** is, and runs the **lifecycle** of each one. It checks the **dependencies** between them and carries **packets** between them. It runs their **processors** on the main thread or in workers. It has no framework dependency and no subsystem of its own: Storage, Auth, the Queue and the rest are separate packages that register with the kernel.
+
+- [What is in the package](#what-is-in-the-package)
+- [Installation](#installation)
+- [Entry points](#entry-points)
+- [Quick start](#quick-start)
+- [Guide](#guide)
+- [Errors](#errors)
+- [Development](#development)
+
+## What is in the package
+
+| Area                   | Exports                                                                                  | Design reference                             |
+| ---------------------- | ---------------------------------------------------------------------------------------- | -------------------------------------------- |
+| Units and the kernel   | `defineSubsystem`, `defineUnit`, `Kernel`, `IUnitHandle`, `IUnitContext`                 |
+| Lifecycle              | `Lifecycle`, `TUnitStatus`, `TRANSITIONS`, `canTransition`                               |
+| State                  | `createStateCell`, `IStateCell`, `IStateDefinition`                                      |
+| Views                  | `IView`, `createStore`, `deriveView`, `createRingBuffer`                                 |
+| Dependencies           | `DependencyGraph`, `LateBinding`, `IDependency`                                          |
+| Processors and workers | `IProcessorDef`, `defineProcessor`, `ProcessorRunner`, `WorkerBudget`, `createScheduler` |
+| Packets                | `Packet`, `IPacketEnvelope`, `createEnvelope`, `CorrelationRegistry`                     |
+| Routing and retries    | `IPacketRouter`, `directRouter`, `computeBackoff`, `TBackoffStrategy`                    |
+| Transports             | `ITransport`, `createChannelTransportPair`, `createInRealmTransportPair`, `RpcEndpoint`  |
+| Scopes and routes      | `TScope`, `reaches`, `assertSendAllowed`, `IRouteSource`                                 |
+| Global wire protocol   | `encodeWire`, `decodeWire`, `WireEnvelopeSchema`, the fixtures                           | [WIRE-PROTOCOL](../../docs/WIRE-PROTOCOL.md) |
+| Sign-out               | `watchSignOut`, `watchUser`, `currentUserId`                                             |
+| Kernel capabilities    | `createControlInterface`, `isControlInterface`, `withFeatures`, `kernel.load`, `disable` |
+
+## Installation
+
+Inside this monorepo, depend on the workspace package:
+
+```json
+{
+  "peerDependencies": { "@webkrnl/core": "workspace:*" }
+}
+```
+
+The package has no runtime dependency and no peer dependency except the workspace packages. It validates the Global wire protocol with hand-written checks, so a server team can use any validation library it wants (see [WIRE-PROTOCOL](../../docs/WIRE-PROTOCOL.md)).
+
+Runs in the supported browsers (see the [root README](../../README.md#supported-platforms)) and in Node 24 for tests. Worker hosts need a bundler that understands `new Worker(new URL(..., import.meta.url))`, such as Vite, webpack 5 or Rollup.
+
+## Entry points
+
+| Import                          | Use it for                                                                                                     |
+| ------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `@webkrnl/core`                 | Everything an app or a subsystem package needs.                                                                |
+| `@webkrnl/core/testing`         | `createTestPlatform` and helpers: boot real units in tests, without browser APIs.                              |
+| `@webkrnl/core/conformance`     | `runKernelConformance` and `runUnitConformance`: check a kernel or a unit against `docs/CONFORMANCE.md`.       |
+| `@webkrnl/core/worker`          | `serveProcessor`: the one call a worker entry file makes.                                                      |
+| `@webkrnl/core/fixtures/wire/*` | JSON fixtures of the wire protocol: `valid/*.json` and `invalid/*.json` (with the `reason`). For server tests. |
+
+## Quick start
+
+Define two subsystems, one depending on the other, and boot them:
+
+```ts
+import { Kernel, createControlInterface, defineSubsystem, isControlInterface } from '@webkrnl/core';
+
+const counter = defineSubsystem({
+  id: 'counter',
+  scope: 'tab',
+  kind: 'featurized',
+  state: {
+    initial: { count: 0 },
+    policy: { count: { readable: true, persisted: true } },
+  },
+  // The constructor adds views.state, because `count` is readable.
+  control: (ctx) =>
+    createControlInterface(ctx, {
+      commands: { increment: () => ctx.state.update((s) => void s.count++) },
+    }),
+});
+
+const greeter = defineSubsystem({
+  id: 'greeter',
+  scope: 'tab',
+  kind: 'featurized',
+  requires: [{ target: 'counter' }], // starts only once counter is running
+  state: { initial: {} },
+  control: () => ({ commands: {}, views: {} }),
+});
+
+const kernel = new Kernel([greeter, counter]);
+await kernel.start(); // counter first, then greeter
+
+const control = kernel.controls.counter; // typed: the kernel knows `counter`
+if (isControlInterface(control)) {
+  control.commands.increment();
+  control.views.state.getSnapshot(); // { count: 1 }, and `count` is never optional
+}
+
+await kernel.stop();
+```
+
+## Guide
+
+### Subsystems and features
+
+A subsystem and a feature share one shape, the **unit**. A subsystem also has a `scope`, a `kind`, and a packet port. A feature belongs to a subsystem: it can fail without failing its parent, which then reports `DEGRADED`.
+
+```ts
+import { defineSubsystem, defineUnit } from '@webkrnl/core';
+
+const idb = defineUnit({
+  id: 'idb',
+  state: { initial: {} },
+  init: async (ctx) => {
+    const db = await openDatabase();
+    return () => db.close(); // the disposer: runs on teardown
+  },
+  control: () => ({ commands: {}, views: {} }),
+});
+
+const storage = defineSubsystem({
+  id: 'storage',
+  scope: 'tab',
+  kind: 'featurized',
+  state: { initial: {} },
+  features: [idb],
+  control: () => ({ commands: {}, views: {} }),
+});
+```
+
+If `openDatabase()` throws, `storage/idb` is `FAILED` and `storage` is `DEGRADED` with `offFeatures: ['idb']`. Restarting the feature (`kernel.unit('storage/idb').restart()`) brings the parent back to `READY`.
+
+### Lifecycle
+
+Every unit follows one state machine:
+
+```text
+  UNINITIALIZED --> INITIALIZING --> READY <--> BUSY
+                         |             |  ^
+                         v             v  |  resume
+                       FAILED <---- SUSPENDED
+  READY/BUSY --> DEGRADED --> READY          any --> DESTROYING --> DESTROYED
+  any (but DESTROYING, DESTROYED) --disable--> DISABLED --enable--> UNINITIALIZED
+```
+
+Watch a unit through its lifecycle view:
+
+```ts
+const handle = kernel.unit('storage');
+handle.lifecycle.subscribe(() => {
+  const { status, reason, waitingFor, offFeatures } = handle.lifecycle.getSnapshot();
+  console.log(status, reason, waitingFor, offFeatures);
+});
+```
+
+`kernel.statuses` holds every unit's snapshot in one view. Units read the same view as `ctx.statuses` (Device derives the platform status from it).
+
+### Load, unload, and switch off
+
+After the start, the kernel can add and remove subsystems, and the application can switch a unit off on purpose.
+
+```ts
+const kernel = new Kernel(subsystems, { disabled: saved.off }); // these units do not start
+
+await kernel.load(createCart()); // checked like the constructor, started at once
+await kernel.unit('analytics').disable('The user opted out.'); // DISABLED
+await kernel.unit('analytics').enable(); // UNINITIALIZED, then a start
+await kernel.unload('cart'); // destroyed and removed: the id is free again
+```
+
+- A loaded unit cannot replace a unit with the same id (`DuplicateUnitError`). Unload the old one first.
+- A loaded unit with a missing required dependency waits for it, as at construction.
+- A unit that requires a disabled or unloaded unit is suspended until it runs again. A unit that needs it optionally gets `undefined` from `ctx.watch`.
+- A disabled feature does not make its parent `DEGRADED`. A centralized subsystem cannot be switched off (`CentralizedDisableError`) or unloaded, but its features can be switched off.
+- **The kernel does not remember what the application switched off.** The application keeps its own record of the units that it switched off, switched on or suspended. It gives the list again in `disabled` at the next start.
+
+`withFeatures(definition, features)` adds features to a subsystem: each one brings its own state, processors and features. It cannot replace a built-in feature (`FeatureConflictError`): disable that feature instead. Each pre-made subsystem takes the same list as its `features` option.
+
+### Typed controls
+
+`kernel.controls` has one property for each unit, with the type of its control:
+
+- The kernel knows a unit of the constructor (a feature `<unit>/<feature>` included). Its property always exists, and the value is `undefined` while the unit does not run.
+- A unit that the application loads later is declared in the second type parameter of the kernel. Its property exists only while it is loaded (`cart?: ICartControl`).
+- `isControlInterface(value)` removes `undefined`, and `assertControlInterface(value)` throws `ValidationError`.
+
+`defineSubsystem` infers the readable keys from the policy, so `views.state` has exactly the readable keys, none optional. `createControlInterface(ctx, { commands, views })` builds a control interface with the defaults: `{}` for missing parts, and `views.state` when the policy has a readable key.
+
+### Dependencies
+
+`requires` lists what a unit needs. A missing **required** dependency keeps the unit `UNINITIALIZED`, with `waitingFor` naming it, and the unit starts as soon as the dependency runs. A dependency that stops later suspends its dependents, and they resume when it recovers. **Optional** dependencies only order the boot.
+
+```ts
+requires: [
+  { target: 'storage' }, // required, must be READY
+  { target: 'consent', kind: 'optional' }, // runs without it
+  { target: 'network/interceptor' }, // a feature of another subsystem
+];
+```
+
+A unit reads a declared dependency's control interface with `ctx.dependency('storage')`, which is `undefined` while the dependency is not running. Cycles of required dependencies are rejected when the kernel is constructed.
+
+Some units start before something that they use, such as the Logger before Storage. Such a unit declares it `optional` and follows it with `ctx.watch`. This calls back at once, and each time the dependency starts, stops or restarts. Writes made meanwhile wait in a `LateBinding` buffer:
+
+```ts
+const sink = new LateBinding<LogEntry>({ capacity: 500 });
+
+init(ctx) {
+  ctx.watch<StorageControl>('storage', (storage) => {
+    if (storage) void sink.bind((entry) => storage.commands.append('logs', entry));
+    else sink.unbind();
+  });
+}
+```
+
+Window and Global broadcasts also leave the tab through a `ScopeRelay` (`{ scope, publish(envelope) }`) attached to the NotificationCenter. Receivers drop repeats with `createDeduplicator(capacity)`.
+
+`ctx.report(error)` sends an error the unit recovered from (a failed write, a refused broadcast) to the kernel's `onError`, without changing its lifecycle.
+
+`ctx.now()`, `ctx.ids()` and `ctx.random()` read the clock, the id source and the random source of the kernel (the kernel options `now`, `ids` and `random`). A test gives one fake clock to the kernel, and every unit reads it. The `now`, `ids` and `random` options of the subsystems are deprecated.
+
+### State and views
+
+`ctx.state` is the unit's own state. Only the unit can update it, through a draft. Every update is checked with `structuredClone`, so functions and symbols are rejected.
+
+```ts
+state: {
+  initial: { user: null as string | null, token: '' },
+  policy: { user: { readable: true, persisted: true } }, // token stays private
+  version: 2, // persisted state from another version is ignored
+},
+```
+
+- `ctx.state.readable` is a **view** of the readable keys, safe to put in a control interface.
+- Pass `persistence` to the kernel to restore persisted keys on start and save them on destroy.
+
+Bounded lists (logs, histories) use `createRingBuffer(capacity)`: it appends in place and builds the frozen snapshot only when it is read after a change. A view is a snapshot, not a stream. A consumer that needs every item needs a push of each one, as the `observe` commands of the Queue and the Notification Center do.
+
+A view is an external store: `getSnapshot()` returns the same frozen object until the value changes, and `subscribe()` notifies once per task. Framework bindings need no adapter:
+
+```ts
+// React
+const state = useSyncExternalStore(view.subscribe, view.getSnapshot);
+
+// Vue
+const state = shallowRef(view.getSnapshot());
+const stop = view.subscribe(() => (state.value = view.getSnapshot()));
+onScopeDispose(stop);
+```
+
+### Packets
+
+Every subsystem has a packet port, `ctx.port`. Features share their parent's port and send under its identity.
+
+```ts
+// 1-to-1 request: resolves with the target's reply
+const user = await ctx.port.request({ eventId: 'auth:whoami', payload: null, target: 'auth' });
+
+// Broadcast: delivered to running subsystems that subscribe to the event
+await ctx.port.send({ eventId: 'storage:changed', payload: { key: 'theme' } });
+```
+
+The receiving subsystem handles packets in `receive`. A payload can be read **once** per delivery:
+
+```ts
+defineSubsystem({
+  id: 'auth',
+  subscribes: ['storage:changed'],
+  receive: (packet, ctx) => {
+    const payload = packet.take(); // a second take() throws PayloadConsumedError
+    return { user: ctx.state.get().user };
+  },
+  // ...
+});
+```
+
+The kernel fills in ids, source, scope, timestamps and trace ids, and stamps `sent` and `delivered` fingerprints. Pass `causedBy: packet.header` to continue a trace. A broadcast may not leave its sender's scope.
+
+### Routers
+
+Every packet a port produces goes through the kernel's **router**, an `IPacketRouter` with one method, `route(envelope, expectReply)`. The default, `directRouter`, hands requests to `kernel.deliver` and broadcasts to `kernel.broadcast`, in the same realm, at once. In an application the Queue (`@webkrnl/transport`) replaces it, adding admission, priorities, ordering, retries and dead letters:
+
+```ts
+const queue = createQueue({ fanOut: notification.fanOut });
+const kernel = new Kernel([queue.subsystem, notification.subsystem, ...subsystems], {
+  router: queue.router,
+});
+```
+
+A router builds on these kernel methods:
+
+| Method                                         | Does                                                                                                                                                                             |
+| ---------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `deliver(envelope, { to?, clone?, onTrail? })` | Delivers to `metadata.target` (or `to`), stamps `delivered`, resolves with the reply. `onTrail` receives the final trail. Throws `UnitUnavailableError` or `PacketExpiredError`. |
+| `broadcast(envelope)`                          | Delivers a copy to every running subscriber except the sender.                                                                                                                   |
+| `subscribers(eventId)`                         | The running subsystems that receive an event.                                                                                                                                    |
+| `scopeOf(id)`                                  | A subsystem's scope, to check the send rule.                                                                                                                                     |
+
+`computeBackoff({ base, attempts, strategy })` computes retry waits (`exponential`, `exponential-jitter`, `decorrelated-jitter`, `linear`, `multiplicative-exponential`).
+
+**Centralized** subsystems (`kind: 'centralized'`: Device, the Queue, the Notification Center) boot before every featurized one, and only the platform destroys them.
+
+### Processors and workers
+
+A processor is one message-handler module that runs on any host: a shared worker, a dedicated worker, or the main thread (`virtual`). The host list must end with `virtual`, the fallback.
+
+```ts
+// sync.processor.ts
+import { defineProcessor } from '@webkrnl/core';
+
+export const syncProcessor = defineProcessor<{ items: number[] }, number>({
+  async handle({ items }, scope) {
+    let total = 0;
+    for (const item of items) {
+      total += item;
+      if (scope.shouldYield()) await scope.yield(); // stay within the slice budget
+    }
+    return total;
+  },
+});
+```
+
+```ts
+// sync.worker.ts: the worker entry file
+import { serveProcessor } from '@webkrnl/core/worker';
+import { syncProcessor } from './sync.processor';
+
+serveProcessor(syncProcessor);
+```
+
+```ts
+// the subsystem: write the worker factory literally, so the bundler finds it
+defineSubsystem({
+  id: 'sync',
+  processors: [
+    {
+      id: 'sum',
+      job: 'sink',
+      hosts: ['dedicated', 'virtual'],
+      load: () => import('./sync.processor').then((m) => m.syncProcessor),
+      dedicated: () => new Worker(new URL('./sync.worker.ts', import.meta.url), { type: 'module' }),
+    },
+  ],
+  init: async (ctx) => {
+    const total = await ctx
+      .processor<{ items: number[] }, number>('sum')
+      .call({ items: [1, 2, 3] });
+  },
+  // ...
+});
+```
+
+If the worker is unavailable, errors, does not answer the handshake, or stops answering heartbeats, the processor moves to the next host. A call that was in flight is re-run there. `ctx.processor('sum').status` shows the current host and every failover. The number of workers is capped by a `WorkerBudget` sized from the device's cores.
+
+### Transports
+
+Transports move envelopes between realms. The Queue and the Window hub build on them.
+
+```ts
+import { createChannelTransportPair, createEnvelope } from '@webkrnl/core';
+
+const [main, worker] = createChannelTransportPair();
+worker.onEnvelope((envelope) => ({ ok: true, from: envelope.metadata.source }));
+
+const envelope = createEnvelope(
+  { eventId: 'sync:pull', payload: null, target: 'sync' },
+  { source: 'ui', scope: 'tab' },
+);
+await main.request(envelope); // { ok: true, from: 'ui' }
+```
+
+### Routes (Page scope)
+
+Page scope ends when the path changes. `createBrowserRouteSource()` reports path changes through the Navigation API, or the History API as a fallback. A router adapter can supply its own `IRouteSource`.
+
+### Testing
+
+`@webkrnl/core/testing` boots real units in Node, with deterministic ids, a controllable clock, captured errors and a recording router:
+
+```ts
+import { createTestPlatform, createMemoryPersistence } from '@webkrnl/core/testing';
+
+const platform = createTestPlatform([storage, auth], { persistence: createMemoryPersistence() });
+await platform.start();
+
+expect(platform.status('auth')).toBe('READY');
+expect(platform.routed).toHaveLength(0);
+expect(platform.errors).toEqual([]);
+
+await platform.stop();
+```
+
+`createTestPlatform` sets the worker handshake timeout to 30 s for processors that do not set their own. The dev server can be slow to load a worker module when many browsers run tests at the same time. Give `processors: { handshakeTimeoutMs }` to change it.
+
+`withTestPlatform(units, options, body)` boots a test platform, runs `body` with it, and stops it, also when `body` throws.
+
+`createTestAuth()` is a small Auth unit for the sign-out wipe: add `auth.unit` to the units, then call `auth.signIn('u1')` and `auth.signOut()`. A subsystem reacts with `watchSignOut(ctx, (reason) => wipe())`, where `reason` is `'sign-out'` or `'user-changed'`.
+
+### Conformance
+
+`@webkrnl/core/conformance` checks a kernel or a unit against the written rules of [`docs/CONFORMANCE.md`](../../docs/CONFORMANCE.md). Each suite returns a report with one result for each rule id:
+
+```ts
+import { runKernelConformance, runUnitConformance } from '@webkrnl/core/conformance';
+
+const kernel = await runKernelConformance(); // the KRN rules
+const cart = await runUnitConformance(myCart, { seed, userData: ['items'] }); // the UNIT rules
+for (const r of cart.results) console.log(r.id, r.outcome, r.detail);
+```
+
+`report.passed` is `false` when a rule of the level `must` failed. A rule that needs an option that you did not give (`seed`, `userData`) reports `skip`. For the sign-out rules, the suite puts a test Auth unit in the `security` subsystem of `with`, in place of its Auth.
+
+`runConformanceRules` runs rules of your own in the same format. Four helpers fail a rule with a message: `assertRule(condition, message)`, `assertSame(actual, expected, what)`, `assertThrows(work, type, what)` and `waitUntil(condition, what, timeoutMs?)`. The rules of State are in `@webkrnl/state/conformance`.
+
+## Errors
+
+| Error                                              | Thrown when                                                                   |
+| -------------------------------------------------- | ----------------------------------------------------------------------------- |
+| `IllegalTransitionError`                           | A lifecycle transition is not allowed.                                        |
+| `DependencyCycleError`                             | Required dependencies form a cycle (at kernel construction, or a load).       |
+| `DuplicateUnitError`                               | A unit with the same id is in the kernel. It extends `UnitDefinitionError`.   |
+| `FeatureConflictError`                             | A feature has the id of a built-in feature. It extends `UnitDefinitionError`. |
+| `CentralizedDisableError`                          | Code tries to switch off a centralized subsystem.                             |
+| `KernelStoppedError`                               | `load` is called after `stop`.                                                |
+| `ValidationError`                                  | `assertControlInterface`, or any `assertX`, gets an invalid value.            |
+| `StateSerializationError`                          | State would stop being structured-cloneable.                                  |
+| `UnitUnavailableError`                             | A packet targets an unknown, non-running or feature unit.                     |
+| `PacketExpiredError`                               | A packet's `ttl` passed before delivery.                                      |
+| `PayloadConsumedError`                             | A packet's payload is read twice.                                             |
+| `ScopeViolationError`                              | A broadcast is sent outside its sender's scope.                               |
+| `HostFailureError`                                 | A processor host failed. Its `trigger` says why.                              |
+| `ProcessorStartError`                              | No host, not even `virtual`, could start a processor.                         |
+| `WireProtocolError`                                | Data is not a valid Global wire envelope.                                     |
+| `RpcTimeoutError`, `RpcClosedError`, `RemoteError` | A request over a port timed out, was cut off, or failed on the other side.    |
+
+## Development
+
+From the repository root:
+
+```bash
+pnpm exec vitest run --project node packages/core
+```
+
+```bash
+pnpm test:coverage
+```
+
+```bash
+BROWSERS=chrome,edge,webkit pnpm test:browser
+```
+
+The coverage run enforces 100% on `unit/unit.ts`, which holds `Lifecycle` and `DependencyGraph`. Browser tests in `test/*.browser.spec.ts` run real workers on every browser installation listed in the root `playwright.config.ts`.

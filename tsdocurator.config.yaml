@@ -1,0 +1,115 @@
+# yaml-language-server: $schema=./node_modules/@tsdocurator/cli/schema/config.schema.json
+# The documentation site of WebKrnl. docs/contributing.md has the commands.
+#
+#   pnpm docs:site       the working tree -> docs-site/tsdocurator/canary/
+#   pnpm docs:releases   the releases below, each from its git tag -> docs-site/tsdocurator/<version>/
+#
+# The packages keep the version of the last release until the next one. So the working tree goes to
+# the channel `canary`, and never to the folder of a release.
+title: WebKrnl
+out: docs-site/tsdocurator
+visibility: public
+theme:
+  fonts:
+    stylesheet: 'https://fonts.googleapis.com/css2?family=Fredericka+the+Great&family=M+PLUS+1+Code:wght@100..700&family=Moderustic:wght@300..800&display=swap'
+    heading: '"Fredericka the Great", serif'
+    body: '"Moderustic", sans-serif'
+    code: '"M PLUS 1 Code", monospace'
+  # The colors, the corners and the spaces come from the logo (brand/README.md). Each text has a contrast of
+  # 4.5:1 or more on its background, so the green for text on light colors is darker than the one of the logo.
+  css: './docs/site-assets/style.css'
+  tokens:
+    base:
+      color.page: '#f3f4f5'
+      color.page-image: 'linear-gradient(180deg, #f3f4f5, #cdd0d4)'
+      color.surface: '#ffffff'
+      color.surface-solid: '#ffffff'
+      color.surface-raised: '#e4e5e7'
+      color.panel: 'linear-gradient(180deg, #e4e5e7, #cdd0d4 50%, #e4e5e7)'
+      color.panel-solid: '#e4e5e7'
+      color.text: '#1f2124'
+      color.text-muted: '#43474d'
+      color.border: 'rgba(31, 33, 36, 0.2)'
+      color.border-strong: '#1f2124'
+      color.primary: '#1f5a37'
+      color.on-primary: '#ffffff'
+      color.accent-line: '#3f8a5c'
+      color.meta: '#43474d'
+      color.logo: '#1f2124'
+      color.on-logo: '#ffffff'
+      color.focus: '#1f5a37'
+      font.size.title: 2.125rem
+      font.size.prose: 1.0625rem
+      font.size.label: 1rem
+      font.size.small: 0.9375rem
+      font.weight.prose: '200'
+      font.tracking.prose: '0'
+      text.opacity.prose: '1'
+      # The step between the squares of the logo is 8, and the corners are 3, 6, 8 and 10.
+      space.1: 0.25rem
+      space.2: 0.5rem
+      space.3: 1rem
+      radius.sm: 3px
+      radius.md: 6px
+      radius.lg: 10px
+      radius.code: 8px
+      radius.card: 8px
+      radius.badge: 8px
+      radius.logo: 3px
+    dark:
+      color.page: '#17191c'
+      color.page-image: 'linear-gradient(160deg, #36393e, #17191c)'
+      color.surface: 'rgba(23, 25, 28, 0.72)'
+      color.surface-solid: '#17191c'
+      color.surface-raised: 'rgba(31, 33, 36, 0.6)'
+      color.panel: 'linear-gradient(180deg, #393c42, #1f2124)'
+      color.panel-solid: '#1f2124'
+      color.text: '#e4e5e7'
+      color.text-muted: '#cdd0d4'
+      color.border: 'rgba(205, 208, 212, 0.22)'
+      color.border-strong: '#e4e5e7'
+      color.primary: '#74b98e'
+      color.on-primary: '#17191c'
+      color.accent-line: '#3f8a5c'
+      color.meta: '#cdd0d4'
+      color.logo: '#e4e5e7'
+      color.on-logo: '#17191c'
+      color.focus: '#74b98e'
+      color.code-bg: '#17191c'
+      color.code-divider: '#43474d'
+      glass.rim: 'inset 0 1px 0 rgba(228, 229, 231, 0.34), inset 0 0 0 1px rgba(205, 208, 212, 0.14)'
+      glass.sheen: 'linear-gradient(165deg, rgba(228, 229, 231, 0.12), rgba(228, 229, 231, 0.02) 38%)'
+    # The high-contrast themes have a plain page.
+    contrast:
+      color.page-image: none
+      color.primary: '#1f5a37'
+      color.focus: '#1f5a37'
+    darkContrast:
+      color.primary: '#8dc7a2'
+      color.focus: '#8dc7a2'
+workspace:
+  roles:
+    'tools/*': ignored
+resources:
+  exclude:
+    - '.claude/**'
+site:
+  # The name is a part of the logo, so the header shows no title beside it.
+  logo:
+    file: brand/krnl-logo-light.svg
+    dark: brand/krnl-logo-dark.svg
+    title: false
+  favicon:
+    file: brand/krnl-mark-light.svg
+    dark: brand/krnl-mark-dark.svg
+  source: https://github.com/webkrnl/webkrnl/blob/{commit}/{file}#L{line}
+  social:
+    repository: https://github.com/webkrnl/webkrnl
+    chat: https://x.com/OruovoA
+releases:
+  registry: https://registry.npmjs.org
+  # A prerelease gets no docs by default. To build one, name it here:
+  #
+  #   list:
+  #     - version: 0.1.0-rc.3
+  #       ref: v0.1.0-rc.3

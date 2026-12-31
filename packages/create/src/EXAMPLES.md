@@ -1,0 +1,17 @@
+# Examples: `@webkrnl/create`
+
+The scaffolder writes a new WebKrnl app. Most people run it as `npm init @webkrnl`. Scripts and tests call `scaffold` directly. It writes files to disk, so these examples are shown but not run.
+
+## Create an app from a script
+
+<!-- example id="create/script" runtime="none" -->
+
+A script of a monorepo makes an app that links the local WebKrnl packages (`--local`), as the tests do, and prints the next steps.
+
+```ts file=main.ts
+import { nextSteps, scaffold } from '@webkrnl/create';
+
+const result = await scaffold({ directory: 'apps/try-webkrnl', template: 'vanilla', local: '.' });
+console.log(result.files.join('\n'));
+console.log(nextSteps(result, process.cwd(), true));
+```

@@ -1,0 +1,12 @@
+{
+  "name": "@webkrnl/docs-site",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The website of WebKrnl on Cloudflare: the public docs, the sign-in with GitHub, and the internal documents for signed-in readers.",
+  "type": "module",
+  "author": "MathAid",
+  "license": "ISC",
+  "devDependencies": {
+    "wrangler": "^4.177.0"
+  }
+}

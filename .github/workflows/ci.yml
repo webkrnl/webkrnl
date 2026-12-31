@@ -1,0 +1,382 @@
+# Checks a commit.
+#
+#   a push to staging or fixes/**     the branches that go into a release
+#   a pull request
+#   release.yml                       calls it for main, so main has one run for each push
+#   gh workflow run ci.yml -f boot_cost=true --ref staging     measures the boot cost, and checks nothing
+
+name: CI
+
+on:
+  push:
+    branches: [staging, 'fixes/**']
+  pull_request:
+  workflow_call:
+    inputs:
+      ref:
+        description: The commit
+        type: string
+        required: true
+  workflow_dispatch:
+    inputs:
+      boot_cost:
+        description: Also measure the boot cost; only these jobs run then
+        type: boolean
+        default: false
+      boot_cost_runs:
+        description: Runs of each case of the boot cost (the gate metric is the 95th percentile of 30)
+        default: '30'
+      boot_cost_refs:
+        description: Also compare the catalogue in the browsers with these commits (full ids, with commas)
+        default: ''
+
+concurrency:
+  # A run for the boot cost does not stop a check of the same branch. A release never stops.
+  group: ci-${{ inputs.ref || github.ref }}${{ inputs.boot_cost && '-boot-cost' || '' }}
+  cancel-in-progress: ${{ !inputs.ref }}
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    if: ${{ !inputs.boot_cost }}
+    name: Type-check, lint, format, TSDoc, unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 11
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm lint
+      - run: pnpm format:check
+      - run: pnpm check:docs
+      - run: pnpm check:structure
+      - run: pnpm check:links
+      - run: pnpm check:conformance
+      - run: pnpm test:node
+
+  browser:
+    if: ${{ !inputs.boot_cost }}
+    name: Browser tests and examples
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 11
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps chromium firefox webkit
+      - run: pnpm test:browser
+      - run: pnpm check:examples
+      # The probe request (no-cors) tells "the server answered" from "not reached" in each engine.
+      - run: pnpm check:reachability
+      # A reload keeps the tab id without the wait of the probe; a duplicated tab gets a new id.
+      - run: pnpm test:e2e packages/state/test/device/tab-identity.e2e.spec.ts --silent=false
+      # The profiler of Analytics, on a page with and without its header.
+      - run: pnpm test:e2e packages/diagnostics/test/analytics/profiler.e2e.spec.ts
+      # The stylesheet of renderThemeCss gives the values of themeValues on each emulated device.
+      - run: pnpm test:e2e packages/branding/test/design-system/theme.e2e.spec.ts
+
+  templates:
+    if: ${{ !inputs.boot_cost }}
+    name: Scaffolder templates
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 11
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # The servers of the scaffolder on Deno and Bun need their runtimes.
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+      # Scaffolds each template with --local, installs it, and runs its typecheck, test and build
+      # scripts; then each supported server alone (typecheck, test), and one full pair through the
+      # proxy of the client.
+      - run: pnpm check:templates
+
+  release:
+    if: ${{ !inputs.boot_cost }}
+    name: Build and release checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 11
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: pnpm release:check
+      # The conformance suites of the packed packages, in a folder outside the repository.
+      - run: pnpm check:outside
+      # Publishes to a small JSR in the job, and loads the packages from it.
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - run: pnpm check:jsr
+
+  deno:
+    if: ${{ !inputs.boot_cost }}
+    name: Deno smoke tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 11
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Run the smoke tests and the conformance test under Deno
+        run: >-
+          deno test --no-check --allow-all --unstable-sloppy-imports --unstable-byonm
+          --unstable-bare-node-builtins tests/deno/smoke.deno.ts tests/deno/server.deno.ts
+      # A platform that boots and stops leaves nothing open, so the process ends by itself.
+      - name: Boot and stop the platform under Deno
+        run: >-
+          deno test --no-check --allow-all --unstable-sloppy-imports --unstable-byonm
+          --unstable-bare-node-builtins --trace-leaks tests/deno/stop.deno.ts
+      - name: The Deno process ends by itself after the stop
+        run: |
+          status=0
+          for name in import base crypto storage consent settings network sync translation designSystem catalogue-twice; do
+            if CASE=$name timeout 30 deno run --allow-all --unstable-sloppy-imports --unstable-byonm \
+              --unstable-bare-node-builtins tests/deno/exit.deno.ts; then
+              echo "$name: the process ended"
+            else
+              echo "$name: the process did not end (exit $?)"
+              status=1
+            fi
+          done
+          exit $status
+
+  bun:
+    if: ${{ !inputs.boot_cost }}
+    name: Bun smoke tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 11
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+      # The test on Bun: the conformance runner against @webkrnl/server-bun.
+      - run: bun run tests/bun/server.bun.ts
+      # Each boot case of the platform starts and stops on Bun.
+      - run: bun run tests/bun/platform.bun.ts
+
+  frameworks:
+    if: ${{ !inputs.boot_cost }}
+    name: Framework wrappers (Express, Nest)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 11
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # The frameworks are not dependencies of the repository: install them beside it.
+      - run: >-
+          npm install --no-audit --no-fund --prefix "$RUNNER_TEMP/frameworks"
+          express @nestjs/core @nestjs/common @nestjs/platform-express @nestjs/platform-fastify
+          reflect-metadata rxjs
+      # The test of the wrappers: the conformance runner against real apps.
+      - run: pnpm exec vitest run --project node packages/express packages/nest
+        env:
+          FRAMEWORKS_DIR: ${{ runner.temp }}/frameworks
+
+  workerd:
+    if: ${{ !inputs.boot_cost }}
+    name: Workers gate (workerd)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 11
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # Miniflare is not a dependency of the repository: install it beside it.
+      - run: npm install --no-audit --no-fund --prefix "$RUNNER_TEMP/miniflare" miniflare@4
+      # The test on Cloudflare Workers: the conformance runner against @webkrnl/server-workers.
+      - run: node scripts/workerd-gate.ts
+        env:
+          MINIFLARE_DIR: ${{ runner.temp }}/miniflare
+
+  # The boot cost on CI machines, on demand only
+  # (gh workflow run ci.yml --ref staging -f boot_cost=true).
+  boot-cost-node:
+    if: ${{ inputs.boot_cost }}
+    timeout-minutes: 60
+    env:
+      BOOT_COST: '1'
+      BOOT_COST_RUNS: ${{ inputs.boot_cost_runs }}
+    name: Boot cost (Node)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 11
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec vitest run --project node tests/boot --silent=false | tee node.log
+      - run: node scripts/boot-cost-report.ts node.log | tee -a "$GITHUB_STEP_SUMMARY"
+
+  # One job for each engine, so that no browser waits for another one and each one has the machine alone.
+  boot-cost-browsers:
+    if: ${{ inputs.boot_cost }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - engine: chromium
+            browsers: chromium,mobile-chromium
+          - engine: firefox
+            browsers: firefox
+          - engine: webkit
+            browsers: webkit,mobile-webkit
+    timeout-minutes: 45
+    env:
+      BROWSERS: ${{ matrix.browsers }}
+      BOOT_COST_RUNS: ${{ inputs.boot_cost_runs }}
+    name: Boot cost (${{ matrix.engine }})
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 11
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps ${{ matrix.engine }}
+      - run: node scripts/boot-cost-browsers.ts | tee browsers.log
+      - run: node scripts/boot-cost-report.ts browsers.log | tee -a "$GITHUB_STEP_SUMMARY"
+      - if: ${{ inputs.boot_cost_refs }}
+        run: node scripts/boot-cost-browsers.ts | tee refs.log
+        env:
+          BOOT_COST_REFS: ${{ inputs.boot_cost_refs }}
+      - if: ${{ inputs.boot_cost_refs }}
+        run: node scripts/boot-cost-report.ts refs.log | tee -a "$GITHUB_STEP_SUMMARY"
+
+  boot-cost-deno:
+    if: ${{ inputs.boot_cost }}
+    timeout-minutes: 30
+    env:
+      BOOT_COST: '1'
+      BOOT_COST_RUNS: ${{ inputs.boot_cost_runs }}
+    name: Boot cost (Deno)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 11
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - run: >-
+          deno run --allow-all --unstable-sloppy-imports --unstable-byonm
+          --unstable-bare-node-builtins tests/deno/boot.deno.ts | tee deno.log
+      - run: node scripts/boot-cost-report.ts deno.log | tee -a "$GITHUB_STEP_SUMMARY"
+
+  boot-cost-bun:
+    if: ${{ inputs.boot_cost }}
+    timeout-minutes: 30
+    env:
+      BOOT_COST: '1'
+      BOOT_COST_RUNS: ${{ inputs.boot_cost_runs }}
+    name: Boot cost (Bun)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 11
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+      - run: bun run tests/bun/boot.bun.ts | tee bun.log
+      - run: node scripts/boot-cost-report.ts bun.log | tee -a "$GITHUB_STEP_SUMMARY"

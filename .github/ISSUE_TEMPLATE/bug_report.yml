@@ -1,0 +1,62 @@
+name: Bug report
+description: A package, an example or a test does the wrong thing.
+labels: ['bug']
+body:
+  - type: dropdown
+    id: package
+    attributes:
+      label: Package
+      description: Which `@webkrnl/*` package, or "monorepo" for tooling (scripts, build, CI).
+      options:
+        - '@webkrnl/core'
+        - '@webkrnl/state'
+        - '@webkrnl/transport'
+        - '@webkrnl/diagnostics'
+        - '@webkrnl/security'
+        - '@webkrnl/branding'
+        - '@webkrnl/platform'
+        - '@webkrnl/vue'
+        - '@webkrnl/react'
+        - '@webkrnl/svelte'
+        - '@webkrnl/angular'
+        - '@webkrnl/server-core'
+        - '@webkrnl/server-node'
+        - '@webkrnl/server-deno'
+        - '@webkrnl/server-bun'
+        - '@webkrnl/server-workers'
+        - '@webkrnl/express'
+        - '@webkrnl/nest'
+        - '@webkrnl/next'
+        - '@webkrnl/create'
+        - monorepo tooling (scripts, build, CI)
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected
+      description: What did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual
+      description: What did you get? Include the error message.
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce
+      description: The commands or the code. For a bug in a browser, give its name and its version.
+      placeholder: |
+        1. Call `createPlatform({ ... })`
+        2. ...
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The version of the package, for example `0.1.0-rc.2` or a canary build.

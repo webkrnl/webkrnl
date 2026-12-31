@@ -1,0 +1,24 @@
+packages:
+  - 'packages/*'
+  - 'tools/*'
+
+# These packages have their programs as packages, so their install scripts are not necessary.
+# unrs-resolver is for eslint-plugin-import-x, and the others are for Wrangler (tools/docs-site).
+allowBuilds:
+  esbuild: false
+  sharp: false
+  unrs-resolver: false
+  workerd: false
+
+# pnpm waits one day before it takes a new version. These versions of the documentation generator came
+# out on 2026-12-30. The entries are not necessary after 2026-12-31.
+minimumReleaseAgeExclude:
+  - '@tsdocurator/app@1.0.1'
+  - '@tsdocurator/cli@1.0.1'
+  - '@tsdocurator/core@1.0.1'
+  - '@tsdocurator/program@1.0.1'
+  - '@tsdocurator/resources@1.0.1'
+  - '@tsdocurator/runner-protocol@1.0.1'
+  - '@tsdocurator/site@1.0.1'
+  - '@tsdocurator/theme@1.0.1'
+  - '@tsdocurator/workspace@1.0.1'

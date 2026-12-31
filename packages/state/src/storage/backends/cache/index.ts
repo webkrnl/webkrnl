@@ -1,0 +1,64 @@
+/**
+ * @fileoverview Barrel export for the CacheStorage storage backend module.
+ *
+ * ## Overview
+ * Re-exports the public surface of the cache backend in three categories:
+ *
+ * - **Types**: interfaces, configuration shapes, and discriminated unions that
+ *   external modules (the strategy registry, migration runner, pipeline layer)
+ *   may reference without importing implementation files.
+ * - **Implementations**: the `CacheBackend` class and `CacheTransaction` class
+ *   that are instantiated at runtime.
+ * - **Constants**: `CACHE_KEY_NAMESPACE`, for a caller that makes or reads
+ *   synthetic URLs of cache entries without the backend class (for example a
+ *   tool for DevTools).
+ *
+ * ## What is intentionally NOT exported
+ * - `ICacheIndexEntry` (private to `cache.ts`, not part of the public contract)
+ * - `canonicalKeyToURL` / `urlToCanonicalKey` (internal helpers. Use
+ *   `CacheBackend` methods instead)
+ * - `_putEntry`, `_deleteEntry`, `_applyCommit` and other private methods
+ *
+ * ## Usage
+ * ```ts
+ * // Strategy registry - probe and instantiate
+ * import { CacheBackend } from './backends/cache'
+ *
+ * const backend = new CacheBackend({ cacheName: 'app-storage', maxEntries: 500 })
+ * const probe   = await backend.probe()
+ * if (probe.available) await backend.initialize()
+ *
+ * // Types only - for type annotations in the pipeline layer
+ * import type { ICacheBackendConfig, ICacheTransaction } from './backends/cache'
+ * ```
+ *
+ * @author MathAid
+ */
+
+export {
+  CACHE_KEY_NAMESPACE,
+  HDR_BACKEND,
+  HDR_EXPIRES_AT,
+  HDR_SCHEMA_VERSION,
+  HDR_WEIGHT,
+  HDR_WRITTEN_AT,
+} from './cache.const';
+export { CacheTransaction } from './transaction';
+export { CacheBackend } from './cache';
+export type {
+  ICacheBackendConfig,
+  TCacheBufferedOp,
+  ICacheIndexEntry,
+  TCacheOpKind,
+  ICacheTransaction,
+} from './cache.types';
+export {
+  buildResponse,
+  canonicalKeyToURL,
+  extractEnvelope,
+  getContentLength,
+  getExpiresAtFromHeaders,
+  urlToCanonicalKey,
+  createCacheIndexEntry,
+} from './cache.utils';
+export { isCacheIndexEntry, assertCacheIndexEntry } from './cache.schema';

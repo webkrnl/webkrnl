@@ -1,0 +1,878 @@
+// Helpers. Note: functions prefixed with `t_` are internal and must not be
+// called by external code
+
+import type {
+  IBackoffOptions,
+  TArray,
+  TNamedValues,
+  TFunction,
+  TItemOf,
+  TRequireProps,
+  TSimplify,
+  TSorter,
+  TStringRecord,
+  TType,
+  TTypedPart,
+  TDefault,
+  TDefaultSorter,
+  TPromiseOutcome,
+  TResolveInstance,
+} from './shared.types';
+
+/**
+ * @summary base type for a JavaScript function.
+ */
+type TMacro = TFunction<unknown[], unknown>;
+/**
+ * @summary Options for comparing functions in `defaultSorter`.
+ * @description
+ * This interface defines the options for comparing functions in the `defaultSorter` function.
+ */
+interface IFunctionComparatorOptions {
+  /** Compare function names. Default: true */
+  compareName?: boolean;
+
+  /** Compare declared parameter counts. Default: true */
+  compareLength?: boolean;
+
+  /** Compare function source representations. Default: true */
+  compareSource?: boolean;
+}
+
+/** Holds value information (lazily initialized by {@linkcode t_jsTypesCtor}) that is inferred by {@linkcode TType} */
+let t_JsTypes: unknown;
+/** Holds value information (lazily initialized by {@linkcode t_functionCtor}) that is inferred by {@linkcode TFunction} */
+let t_functionType: unknown;
+/** Holds value information (lazily initialized by {@linkcode t_backoffStrategyCtor}) that is inferred by {@linkcode TBackoffStrategy} */
+let t_backoffStrategy: unknown;
+/**
+ * Lazily populates `t_JsTypes` and returns a runtime guaranteed readonly array for all js runtime types.
+ * It is not for external use. Use {@linkcode TType} instead.
+ * @internal
+ */
+export function t_jsTypesCtor() {
+  if (t_JsTypes) return t_JsTypes as typeof local;
+  const local = Object.freeze([
+    'undefined',
+    'boolean',
+    'number',
+    'string',
+    'symbol',
+    'bigint',
+    'function',
+    'object',
+  ] as const);
+  t_JsTypes = local;
+  return t_JsTypes as typeof local;
+}
+export function t_backoffStrategyCtor() {
+  if (t_backoffStrategy) return t_backoffStrategy as typeof local;
+  const local = Object.freeze([
+    'exponential',
+    'multiplicative-exponential',
+    'linear',
+    'exponential-jitter',
+    'decorrelated-jitter',
+  ] as const);
+  t_backoffStrategy = local;
+  return t_backoffStrategy as typeof local;
+}
+
+/**
+ * Lazily populates `t_functionType` and returns a js function.
+ * It is not for external use. Use {@linkcode TFunction} instead.
+ * @internal
+ */
+export function t_functionCtor<TParams extends unknown[] = [], TReturn = void>(
+  local = (..._args: TParams) => undefined as unknown as TReturn,
+) {
+  if (t_functionType) return t_functionType as typeof local;
+  if (typeof local !== 'function') {
+    local = (..._: TParams) => undefined as unknown as TReturn;
+  }
+  t_functionType = local;
+  return t_functionType as typeof local;
+}
+
+/**
+ * @summary Returns the default value for a given JavaScript type.
+ * @param {T} type The JavaScript type.
+ * @returns {TDefault<T>} The default value for the specified type.
+ *
+ * @template T The JavaScript type for which to get the default value.
+ */
+export function defaultValue<T extends TType>(type: T): TDefault<T> {
+  switch (type) {
+    case 'string':
+      return '' as TDefault<T>;
+    case 'number':
+      return 0 as TDefault<T>;
+    case 'bigint':
+      return 0n as TDefault<T>;
+    case 'boolean':
+      return false as TDefault<T>;
+    case 'symbol':
+      return Symbol() as TDefault<T>;
+    case 'undefined':
+      return undefined as TDefault<T>;
+    case 'function':
+      // Not t_functionCtor: its cache keeps the first function that any caller gave it.
+      return (() => undefined) as TDefault<T>;
+    case 'object':
+      return null as TDefault<T>;
+  }
+}
+/**
+ * @summary Returns a default sorter function for a given JavaScript type.
+ * @description
+ * This utility function provides a default sorting function for a specified JavaScript type.
+ * Both values must have the same type, or some sorters can throw an error. For example, a
+ * comparison of a string with `null` or `undefined` throws an error.
+ * @param {T} type The JavaScript type.
+ * @returns {TDefaultSorter<T>} The default sorter function for the specified type.
+ *
+ * @template T The JavaScript type for which to get the default sorter.
+ */
+export function defaultSorter<T extends TType>(type: T): TDefaultSorter<T> {
+  function compareObjects<T extends object>(a: T, b: T) {
+    if (a === b) return 0;
+    if (a === null) return -1;
+    if (b === null) return 1;
+
+    const typeA = Object.prototype.toString.call(a);
+    const typeB = Object.prototype.toString.call(b);
+
+    if (typeA !== typeB) {
+      return typeA < typeB ? -1 : 1;
+    }
+
+    // Prioritize indexable records and POJOs.
+    const keysA = Reflect.ownKeys(a);
+    const keysB = Reflect.ownKeys(b);
+
+    const keyCount = Math.min(keysA.length, keysB.length);
+
+    for (let i = 0; i < keyCount; i++) {
+      const keyA = keysA[i];
+      const keyB = keysB[i];
+
+      const keyComparison = compareKeys(keyA, keyB);
+
+      if (keyComparison !== 0) return keyComparison;
+
+      const valueComparison = compareValues(Reflect.get(a, keyA), Reflect.get(b, keyB));
+
+      if (valueComparison !== 0) return valueComparison;
+    }
+
+    return keysA.length - keysB.length;
+  }
+
+  function compareKeys(a: PropertyKey, b: PropertyKey): number {
+    const typeA = typeof a;
+    const typeB = typeof b;
+
+    if (typeA !== typeB) return typeA < typeB ? -1 : 1;
+
+    const x = String(a);
+    const y = String(b);
+
+    return x < y ? -1 : x > y ? 1 : 0;
+  }
+
+  function compareValues(a: unknown, b: unknown): number {
+    if (Object.is(a, b)) return 0;
+
+    if (a === null) return -1;
+    if (b === null) return 1;
+
+    const typeA = typeof a;
+    const typeB = typeof b;
+
+    if (typeA !== typeB) return typeA < typeB ? -1 : 1;
+
+    if (typeA === 'string' || typeA === 'number' || typeA === 'bigint' || typeA === 'boolean') {
+      return a! < b! ? -1 : 1;
+    }
+
+    if (typeA === 'symbol') {
+      return String(a) < String(b) ? -1 : 1;
+    }
+
+    if (typeA === 'undefined') return 0;
+
+    if (typeA === 'function') {
+      return String(a) < String(b) ? -1 : 1;
+    }
+
+    return compareObjects(a as object, b as object);
+  }
+
+  function compareNullable(l?: null | undefined, r?: unknown) {
+    if (l === r) return 0;
+    if (l === null) {
+      return r === undefined ? 1 : -1;
+    }
+    if (r === null) {
+      return l === undefined ? -1 : 1;
+    }
+    return l === undefined ? -1 : 1;
+  }
+
+  function compareFunctions(
+    a: TMacro,
+    b: TMacro,
+    options: IFunctionComparatorOptions = {},
+  ): number {
+    if (a === b) return 0;
+
+    const { compareName = true, compareLength = true, compareSource = true } = options;
+
+    // Function kind.
+    const kindA = getFunctionKind(a);
+    const kindB = getFunctionKind(b);
+
+    let result = compareStrings(kindA, kindB);
+    if (result !== 0) return result;
+
+    // Function name.
+    if (compareName) {
+      result = compareStrings(a.name, b.name);
+      if (result !== 0) return result;
+    }
+
+    // Declared parameter count.
+    if (compareLength) {
+      result = compareNumbers(a.length, b.length);
+      if (result !== 0) return result;
+    }
+
+    // Function source representation.
+    if (compareSource) {
+      result = compareStrings(
+        Function.prototype.toString.call(a),
+        Function.prototype.toString.call(b),
+      );
+
+      if (result !== 0) return result;
+    }
+
+    return 0;
+  }
+
+  function compareStrings(a: string, b: string): number {
+    return a < b ? -1 : a > b ? 1 : 0;
+  }
+
+  function compareNumbers(a: number, b: number): number {
+    return a < b ? -1 : a > b ? 1 : 0;
+  }
+
+  function compareBoolean(a: boolean, b: boolean): number {
+    return a < b ? -1 : a > b ? 1 : 0;
+  }
+
+  function getFunctionKind(fn: TMacro): string {
+    const tag = Object.prototype.toString.call(fn);
+
+    switch (tag) {
+      case '[object AsyncFunction]':
+        return 'async';
+
+      case '[object GeneratorFunction]':
+        return 'generator';
+
+      case '[object AsyncGeneratorFunction]':
+        return 'async-generator';
+
+      default:
+        return 'function';
+    }
+  }
+
+  switch (type) {
+    case 'undefined':
+      return compareNullable as TDefaultSorter<'undefined'> as TDefaultSorter<T>;
+    case 'boolean':
+      return compareBoolean as TDefaultSorter<'boolean'> as TDefaultSorter<T>;
+    case 'number':
+      return compareNumbers as TDefaultSorter<'number'> as TDefaultSorter<T>;
+    case 'string':
+      return ((l: string, r: string) => {
+        return l.localeCompare(r);
+      }) as TDefaultSorter<'string'> as TDefaultSorter<T>;
+    case 'symbol':
+      return ((l: symbol, r: symbol) => {
+        return !l.description
+          ? -1
+          : !r.description
+            ? 1
+            : l.description.localeCompare(r.description);
+      }) as TDefaultSorter<'symbol'> as TDefaultSorter<T>;
+    case 'bigint':
+      return ((l: bigint, r: bigint) => {
+        return l > r ? 1 : l < r ? -1 : 0;
+      }) as TDefaultSorter<'bigint'> as TDefaultSorter<T>;
+    case 'function':
+      return compareFunctions as TDefaultSorter<'function'> as TDefaultSorter<T>;
+    case 'object':
+      return compareObjects as TDefaultSorter<'object'> as TDefaultSorter<T>;
+  }
+}
+
+/**
+ * @summary Reverses the order of a given sorter function.
+ * @description
+ * This utility function takes a sorter function and returns a new sorter, of the same
+ * type, function that reverses the order of comparison.
+ * @param {TSorter<T>} sorter The sorter function to be reversed.
+ * @returns {TSorter<T>} A new sorter function that reverses the order of comparison.
+ *
+ * @template T The type of the elements being compared by the sorter function.
+ */
+export function reverseSorter<T>(sorter: TSorter<T>): TSorter<T> {
+  return (lhs, rhs) => {
+    const compared = sorter(lhs, rhs);
+    return compared === 0 ? 0 : compared > 0 ? -1 : 1;
+  };
+}
+/**
+ * @summary Picks all fields named by `K` found within `T`
+ * @description
+ * This utility function creates a new object by picking all properties from the
+ * input object that are specified in the `keys` array. It returns a new object
+ * containing only the picked properties, while preserving their types. If a specified
+ * key does not exist in the input object, it will be ignored. Also, if the `value` is
+ * not an object, it is immediately returned as-is.
+ * @param {T} value The input object from which to pick properties.
+ * @param {K} keys Variable arguments representing the property names to be picked from
+ * the input object.
+ * @returns {Pick<T, TItemOf<K>>} A new object containing only the picked properties from the input object.
+ *
+ * @template T The type of the input object.
+ * @template K An array of property names to be picked from the input object.
+ */
+export function pick<T, K extends TArray<keyof T>>(
+  value: T,
+  ...keys: K
+): TSimplify<Pick<T, TItemOf<K>>> {
+  if (!value || typeof value === 'function' || typeof value !== 'object' || Array.isArray(value))
+    return value as TSimplify<Pick<T, TItemOf<K>>>;
+
+  const picked = {} as TSimplify<Pick<T, TItemOf<K>>>;
+  for (let i = 0; i < keys.length; i++) {
+    const key = keys[i];
+    (picked as T)[key] = value[key];
+  }
+
+  return picked;
+}
+/**
+ * @summary Omits all fields named by `K` found within `T`
+ * @description
+ * This utility function creates a new object by omitting all properties from the
+ * input object that are specified in the `keys` array. It returns a new object
+ * containing only the properties that are not omitted, while preserving their types. If a specified
+ * key does not exist in the input object, it will be ignored. Also, if the `value` is
+ * not an object, it is immediately returned as-is.
+ * @param {T} value The input object from which to omit properties.
+ * @param {K} keys Variable arguments representing the property names to be omitted from
+ * the input object.
+ * @returns {Omit<T, TItemOf<K>>} A new object containing only the properties that
+ * are not omitted from the input object.
+ */
+export function omit<T, K extends TArray<keyof T>>(
+  value: T,
+  ...keys: K
+): TSimplify<Omit<T, TItemOf<K>>> {
+  if (!value || typeof value === 'function' || typeof value !== 'object' || Array.isArray(value))
+    return value as TSimplify<Omit<T, TItemOf<K>>>;
+
+  const result = {} as TSimplify<Omit<T, TItemOf<K>>>;
+  const keysInValue = Reflect.ownKeys(value) as (keyof T)[];
+  for (let i = 0; i < keysInValue.length; i++) {
+    const keyInValue = keysInValue[i];
+
+    if (keys.includes(keyInValue)) continue;
+
+    (result as T)[keyInValue] = value[keyInValue];
+  }
+
+  return result;
+}
+/**
+ * @summary Strips fields matching the `match` value from an object.
+ * @description
+ * Removes all fields whose value(s) matches `match` from the input
+ * object
+ *
+ * @example
+ * const obj = { a: 1, b: null, c: 3, d: null };
+ * const stripped = stripFieldsMatching(obj, null);
+ * // Result: { a: 1, c: 3 }
+ * @example
+ * const obj2 = { a: 1, b: null, c: 3, d: null } as const;
+ * const stripped = stripFieldsMatching(obj, 3 as const);
+ * // Result: { a: 1, b: null, d: null }
+ *
+ * @template T the type of the input object
+ * @template TMatch the type of the match
+ *
+ * @param {T} obj The object to strip fields from
+ * @param {TMatch} match The value to match against for stripping fields
+ * @returns {Omit<T, keyof TTypedPart<T, TMatch>>} The stripped object
+ */
+export function stripFieldsMatching<const T extends object = TStringRecord, const TMatch = unknown>(
+  obj: T,
+  match: TMatch,
+): TSimplify<Omit<T, keyof TTypedPart<T, TMatch>>> {
+  const keys = Reflect.ownKeys(obj) as (keyof T)[];
+  const result = {} as T;
+  for (const key of keys) {
+    const value = obj[key];
+    if (value !== match) {
+      result[key] = value;
+    }
+  }
+  return result as unknown as TSimplify<Omit<T, keyof TTypedPart<T, TMatch>>>;
+}
+/**
+ * @summary Strips fields matching any of the `matches` values from an object.
+ * @description
+ * Removes all fields whose value(s) matches any of the values in `matches` from the input
+ * object
+ *
+ * @example
+ * const obj = { a: 1, b: null, c: 3, d: null } as const;
+ * const stripped = stripFieldsMatchingMulti(obj, null, 3 as const);
+ * // Result: { a: 1 }
+ * @param {T} obj The object to strip fields from
+ * @param {TMatches} matches Variable arguments representing the values to match
+ * against for stripping fields
+ * @returns {Omit<T, keyof TTypedPart<T, TItemOf<TMatches>>>} The stripped object
+ *
+ * @template T the type of the input object
+ * @template TMatches an array of values to match against for stripping fields
+ */
+export function stripFieldsMatchingMulti<
+  const T extends object = TStringRecord,
+  const TMatches extends unknown[] = [], // ReadonlyArray<Readonly<unknown>> = []
+>(obj: T, ...matches: TMatches): TSimplify<Omit<T, keyof TTypedPart<T, TItemOf<TMatches>>>> {
+  const keys = Reflect.ownKeys(obj) as (keyof T)[];
+  const result = {} as T;
+  for (const key of keys) {
+    const value = obj[key];
+    if (matches.includes(value)) continue;
+    result[key] = value;
+  }
+  return result as unknown as TSimplify<Omit<T, keyof TTypedPart<T, TItemOf<TMatches>>>>;
+}
+
+/**
+ * @summary Makes sure that all properties of the schema are present in the value object.
+ * @description
+ * This utility function takes an object and a schema, and makes sure that all properties
+ * defined in the schema are present in the value object. If a property is missing in the
+ * value object, it will be added with a default value based on the schema. The function
+ * returns a new object that includes all required properties.
+ *
+ * @template T The type of the input object.
+ * @param {T} value The input object to be validated and potentially modified.
+ * @param {Record<keyof T, TType>} schema The schema defining the required properties and
+ * their types.
+ * @returns {TRequireProps<T, keyof T>} A new object that includes all required properties
+ * from the schema, with default values for any missing properties.
+ *
+ * @example
+ * const schema = { name: 'string', age: 'number' };
+ * const value = { name: 'Alice' };
+ * const result = requireProps(value, schema);
+ * // Result: { name: 'Alice', age: 0 } (assuming default value for 'number' is 0)
+ *
+ * @example
+ * const schema = { name: 'string', age: 'number' };
+ * const value = { name: 'Bob', age: 25 };
+ * const result = requireProps(value, schema);
+ * // Result: { name: 'Bob', age: 25 } (no changes, as all required properties are present)
+ *
+ * @template T The type of the input object.
+ */
+export function requireProps<T>(
+  value: T,
+  schema: Record<keyof T, TType>,
+): TRequireProps<T, keyof T> {
+  if (!value || typeof value !== 'object') return value as TRequireProps<T, keyof T>;
+
+  const requiredKeys = Object.keys(schema) as (keyof T)[];
+
+  for (let i = 0; i < requiredKeys.length; i++) {
+    const key = requiredKeys[i];
+    (value as Record<keyof T, T[keyof T]>)[key] =
+      value[key] ?? (defaultValue(schema[key]) as T[keyof T]);
+  }
+
+  return value as TRequireProps<T, keyof T>;
+}
+
+/**
+ * @summary Converts a promise into a tuple-based outcome while capturing explicitly recognized rejection values.
+ *
+ * @description
+ * Awaits the supplied promise and transforms its fulfillment or recognized
+ * rejection into an immutable tuple-based outcome.
+ *
+ * The function provides an alternative to conventional promise rejection
+ * handling by allowing callers to inspect successful results and recognized
+ * errors through a common resolved-value structure.
+ *
+ * **Resolution behavior:**
+ *
+ * 1. If the supplied promise fulfills, its resolved value is returned in a
+ *    two-element success tuple:
+ *    `readonly [undefined, TResult]`.
+ *
+ * 2. If the promise rejects, the rejection value is compared against the
+ *    supplied `errorsToHandle` references.
+ *
+ * 3. If a matching error is found, the rejection value is returned in a
+ *    single-element error tuple:
+ *    `readonly [TResolveInstance<TItemOf<TErrors>>]`.
+ *
+ * 4. If no matching error is found, the original rejection value is rethrown,
+ *    preserving the promise's rejection behavior.
+ *
+ * Both successful and handled-error tuples are frozen using `Object.freeze`,
+ * preventing their elements from being reassigned or their structure from
+ * being modified at runtime.
+ *
+ * **Error matching:**
+ *
+ * The implementation first compares the JavaScript `typeof` results of the
+ * rejection value and each supplied error reference.
+ *
+ * If their types match, it then attempts one of two matching strategies:
+ *
+ * - Constructor-based matching: checks whether the supplied reference is a
+ *   function and whether the rejection value is an `instanceof` it. This
+ *   includes the built-in errors (`Error`, `TypeError`), which are not class
+ *   syntax.
+ * - Value-based matching: compares the rejection value and supplied
+ *   reference using `defaultSorter`, accepting the match when the comparator
+ *   returns `0`.
+ *
+ * The value-based strategy delegates equality semantics to `defaultSorter`.
+ *
+ * **Important implementation detail:**
+ *
+ * The initial `typeof` comparison also applies before constructor-based
+ * matching. Consequently, a conventional class-based error constructor
+ * (whose `typeof` is `"function"`) will not pass that comparison against
+ * its thrown instance (whose `typeof` is generally `"object"`).
+ *
+ * Therefore, although the type-level declaration supports constructor-based
+ * error references, the current runtime implementation does not successfully
+ * match ordinary class-based error instances against their constructors.
+ *
+ * To support that behavior, the `instanceof` check must be performed before
+ * the `typeof` equality condition.
+ *
+ * Unrecognized errors are rethrown rather than converted into error tuples. As
+ * a result, callers should still account for promise rejection when an error
+ * falls outside the supplied handling references.
+ *
+ * @template T
+ * The type of the value produced when the supplied promise fulfills.
+ *
+ * @template TErrors
+ * A tuple of error references or values used to identify rejection values
+ * that should be converted into handled-error outcomes. Constructor types
+ * are represented as their corresponding instance types in the returned
+ * outcome. Defaults to an empty tuple (`[]`).
+ *
+ * @param {Promise<T>} promise
+ * The promise whose fulfillment or rejection is to be processed.
+ *
+ * @param {...TErrors} errorsToHandle
+ * A variable number of error references or values to recognize when the
+ * supplied promise rejects.
+ *
+ * Each rejection value is tested against these references using the
+ * implementation's constructor-detection and value-comparison logic.
+ * Rejections that do not match any supplied reference are rethrown.
+ *
+ * @returns {TPromiseOutcome<T, TErrors>}
+ * A promise resolving to one of the following immutable tuple variants:
+ *
+ * - `readonly [undefined, T]` when the supplied promise fulfills.
+ * - `readonly [TResolveInstance<TItemOf<TErrors>>]` when a rejection
+ *   matches one of the supplied error references or values.
+ *
+ * The returned promise may still reject if the original promise rejects
+ * with an unrecognized value or if the error-handling logic itself throws.
+ *
+ * @example
+ * // Basic usage: handling expected domain errors.
+ *
+ * async function findUser(id: string): Promise<User> {
+ *   if (id.length === 0) {
+ *     throw "INVALID_USER_ID";
+ *   }
+ *
+ *   return database.users.findById(id);
+ * }
+ *
+ * const [error, user] = await toPromiseOutcome(
+ *   findUser("usr_001"),
+ *   "INVALID_USER_ID"
+ * );
+ *
+ * if (error !== undefined) {
+ *   // Handle the recognized rejection.
+ * } else {
+ *   // Work with the successfully resolved user.
+ * }
+ *
+ * @example
+ * // Functional programming: composing asynchronous operations.
+ *
+ * async function loadProfile(id: string) { const [error, user] = await
+ *   toPromiseOutcome( findUser(id), "USER_NOT_FOUND" ).
+ *
+ *   if (error !== undefined) {
+ *     return {
+ *       success: false as const,
+ *       error
+ *     };
+ *   }
+ *
+ *   return {
+ *     success: true as const,
+ *     data: await getProfile(user.id)
+ *   };
+ * }
+ *
+ * @example
+ * // Service layer: handling multiple expected rejection values.
+ *
+ * type RegistrationError =
+ *   | "EMAIL_ALREADY_EXISTS"
+ *   | "USERNAME_ALREADY_EXISTS"
+ *   | "INVALID_REGISTRATION";
+ *
+ * async function registerUser(input: RegistrationInput) {
+ *   return toPromiseOutcome(
+ *     registrationService.register(input),
+ *     "EMAIL_ALREADY_EXISTS",
+ *     "USERNAME_ALREADY_EXISTS",
+ *     "INVALID_REGISTRATION"
+ *   );
+ * }
+ *
+ * @example
+ * // Repository pattern: distinguishing handled and unhandled failures.
+ *
+ * async function getOrder(id: string) {
+ *   return toPromiseOutcome(
+ *     orderRepository.findById(id),
+ *     "ORDER_NOT_FOUND",
+ *     "ORDER_CANCELLED"
+ *   );
+ * }
+ *
+ * // Expected rejection values become outcome tuples.
+ * // Unexpected rejection values continue to propagate.
+ *
+ * @example
+ * // Immutable outcomes: preventing accidental tuple mutation.
+ *
+ * const outcome = await toPromiseOutcome(
+ *   Promise.resolve({ id: "usr_001" })
+ * );
+ *
+ * Object.isFrozen(outcome); // true
+ *
+ * @see {@link TPromiseOutcome | TPromiseOutcome}
+ * @see {@link TResolveInstance | TResolveInstance}
+ * @see {@link TConstructor | TConstructor}
+ * @see {@link isConstructible | isConstructible}
+ * @see {@link https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Promise | JavaScript Promise}
+ * @see {@link https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Object/freeze | Object.freeze()}
+ * @see {@link https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Promise/catch | Promise.prototype.catch()}
+ */
+export async function toPromiseOutcome<T, TErrors extends unknown[] = []>(
+  promise: Promise<T>,
+  ...errorsToHandle: TErrors
+): TPromiseOutcome<T, TErrors> {
+  /**
+   * @throws {unknown} The error of a call in this function, passed on.
+   */
+  function thisError(error: unknown): readonly [TResolveInstance<TItemOf<TErrors>>] {
+    if (errorsToHandle === null || errorsToHandle === undefined) {
+      return Object.freeze([error as TResolveInstance<TItemOf<TErrors>>] as const);
+    }
+
+    for (let i = 0; i < errorsToHandle.length; i++) {
+      const errorType = errorsToHandle[i];
+
+      // `instanceof`, not isConstructible: built-in errors (Error, TypeError) are not class syntax.
+      if (typeof errorType === 'function' && error instanceof errorType) {
+        return Object.freeze([error as TResolveInstance<TItemOf<TErrors>>] as const);
+      } else if (typeof error === typeof errorType) {
+        if (defaultSorter(typeof error)(error as never, errorType as never) === 0) {
+          return Object.freeze([error as TResolveInstance<TItemOf<TErrors>>] as const);
+        }
+      }
+    }
+    throw error;
+  }
+  return await promise.then((data) => Object.freeze([undefined, data] as const)).catch(thisError);
+}
+
+/**
+ * @summary Makes a frozen object that names each value of a list.
+ * @description
+ * A value list is a frozen `as const` tuple. When code uses one value
+ * of the list in many places, it reads the value by name from this object:
+ * `CIRCUIT_STATUS.HALF_OPEN` in place of `'half-open'`. The name is the value
+ * in upper case, with `_` in place of `-`, `.`, `:`, `/` and spaces
+ * ({@linkcode TConstantName}). The object is frozen, and its type is read-only.
+ * @example
+ * Example 1: The statuses of a breaker
+ * ```ts
+ * const CIRCUIT_STATUS = namedValues(['closed', 'open', 'half-open'] as const);
+ * CIRCUIT_STATUS.HALF_OPEN; // 'half-open'
+ * ```
+ * @example
+ * Example 2: A comparison that TypeScript narrows
+ * ```ts
+ * if (state.status === CIRCUIT_STATUS.OPEN) return false;
+ * ```
+ * @template T The tuple of values.
+ * @param {T} values The values, each with letters, digits, `_`, `-`, `.`, `:`, `/` or spaces.
+ * @returns {TNamedValues<T>} The frozen object, from name to value.
+ * @throws {TypeError} When a value has another character, or two values get the same name.
+ * @public
+ */
+export function namedValues<const T extends readonly string[]>(values: T): TNamedValues<T> {
+  const named: Record<string, string> = {};
+  for (const value of values) {
+    if (!/^[A-Za-z0-9_\-.:/ ]+$/.test(value)) {
+      throw new TypeError(
+        `namedValues: "${value}" has a character that a constant name cannot hold.`,
+      );
+    }
+    const name = value.replace(/[-.:/ ]/g, '_').toUpperCase();
+    if (name in named) {
+      throw new TypeError(
+        `namedValues: "${value}" and "${named[name]}" both get the name ${name}.`,
+      );
+    }
+    named[name] = value;
+  }
+  return Object.freeze(named) as TNamedValues<T>;
+}
+
+/**
+ * @summary Freezes a value and every object or array nested in it.
+ *
+ * @description
+ * Walks own properties (including symbol keys) and calls `Object.freeze` on
+ * every object it reaches. Already-frozen objects are skipped, which also stops
+ * cycles. Primitives are returned unchanged.
+ *
+ * Used for every snapshot the kernel publishes, so a consumer cannot mutate
+ * state it does not own.
+ *
+ * @example
+ * Example 1: Freezing a nested snapshot
+ * ```ts
+ * const snapshot = deepFreeze({ user: { name: 'ada' } });
+ * Object.isFrozen(snapshot.user); // true
+ * ```
+ *
+ * @example
+ * Example 2: Primitives pass through
+ * ```ts
+ * deepFreeze(42); // 42
+ * ```
+ *
+ * @template T The value's type.
+ * @param {T} value The value to freeze.
+ * @returns {Readonly<T>} The same value, frozen.
+ *
+ * @public
+ */
+export function deepFreeze<T>(value: T): Readonly<T> {
+  if (value !== null && typeof value === 'object' && !Object.isFrozen(value)) {
+    Object.freeze(value);
+    for (const key of Reflect.ownKeys(value))
+      deepFreeze((value as Record<PropertyKey, unknown>)[key]);
+  }
+  return value;
+}
+
+/**
+ * @summary A cryptographically strong random number in [0, 1).
+ * @returns {number} The number.
+ * @internal
+ */
+export function secureRandom(): number {
+  const value = new Uint32Array(1);
+  crypto.getRandomValues(value);
+  // Dividing by 2^32 keeps the result strictly below 1.
+  return value[0] / 0x1_0000_0000;
+}
+
+/**
+ * @summary Computes the wait before the next retry.
+ *
+ * @description
+ * Applies the chosen strategy's formula (see the file overview) and caps the
+ * result at `maxCapMs`. It never waits: callers schedule the retry.
+ *
+ * @example
+ * Example 1: Exponential growth
+ * ```ts
+ * computeBackoff({ base: 100, attempts: 1 }); // 200
+ * computeBackoff({ base: 100, attempts: 3 }); // 800
+ * ```
+ *
+ * @example
+ * Example 2: Linear growth with a cap
+ * ```ts
+ * computeBackoff({ base: 100, attempts: 50, strategy: 'linear', multiplier: 500, maxCapMs: 5_000 }); // 5000
+ * ```
+ *
+ * @param {IBackoffOptions} options The base wait, the attempt count, the strategy and its parameters.
+ * @returns {number} The wait in milliseconds, between 0 and the cap.
+ *
+ * @public
+ */
+export function computeBackoff(options: IBackoffOptions): number {
+  const { base, attempts, strategy = 'exponential', multiplier = 1.5 } = options;
+  const random = options.random ?? secureRandom;
+  const maxCapMs = options.maxCapMs ?? Math.max(30_000, base * 100);
+
+  let wait: number;
+  switch (strategy) {
+    case 'multiplicative-exponential':
+      wait = base * Math.pow(multiplier, attempts);
+      break;
+    case 'linear':
+      wait = base + attempts * multiplier;
+      break;
+    case 'exponential-jitter':
+      wait = random() * base * Math.pow(2, attempts);
+      break;
+    case 'decorrelated-jitter': {
+      const previous = options.previousWait || base;
+      const upper = Math.max(base, Math.min(maxCapMs, previous * 3));
+      wait = base + random() * (upper - base);
+      break;
+    }
+    case 'exponential':
+    default:
+      wait = base * Math.pow(2, attempts);
+  }
+  return Math.min(maxCapMs, wait);
+}

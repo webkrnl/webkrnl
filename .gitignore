@@ -1,0 +1,51 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Build output
+dist/
+.vite/
+*.tsbuildinfo
+*.local
+
+# Logs
+*.log
+npm-debug.log*
+pnpm-debug.log*
+
+# Editor / OS
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/settings.json
+*.swp
+
+# Local environment
+.env
+.env.*
+!.env.example
+.npmrc
+
+# Test output
+coverage/
+
+generated/
+bin/
+.examples/
+.vitest-attachments/
+__screenshots__/
+
+# The documentation site (pnpm docs:site, pnpm site:build)
+/docs-site/
+
+# Dev created UI templates
+ui/
+
+# The internal documents and the project skill. They are in a private repository, webkrnl/internal-docs,
+# and never in this one. .claude/skills/webkrnl-conventions is a link to docs/internal/skills/.
+/docs/internal/
+.claude/
+
+# The tarballs of scripts/canary.ts (docs/CANARY.md)
+/canary/

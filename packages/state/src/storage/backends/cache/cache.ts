@@ -1,0 +1,1120 @@
+/**
+ * @fileoverview CacheStorage storage backend implementation.
+ *
+ * ## Architectural intent
+ * `CacheBackend` implements `IStorageBackend<string>` using the browser's
+ * Cache API (`caches.open` / `cache.put` / `cache.match` / `cache.delete`)
+ * as the storage medium.
+ *
+ * Its role in the wider storage subsystem is:
+ * - **Tertiary persistent backend** in the fallback chain (priority = 2),
+ *   positioned after IndexedDB (priority 0) and OPFS (priority 1). It comes
+ *   before LocalStorage and SessionStorage. It does not have the 5 MB limit of
+ *   `localStorage`, and it does not show the values in `window.localStorage`.
+ * - Falls back transparently to Memory in environments where CacheStorage is
+ *   unavailable (Firefox private mode, some embedded WebViews).
+ *
+ * ## The adaptation problem: Request → Response
+ * The Cache API is designed for HTTP response caching. Its native key type is a
+ * `Request` object (or URL string). Its native value type is a `Response`
+ * object. The storage subsystem's model is `TCanonicalKey → IStorageEnvelope`.
+ *
+ * `CacheBackend` bridges these by:
+ * - **Key**: wrapping every canonical key in a synthetic URL
+ *   (`https://storage.internal/<canonicalKey>`) that the Cache API accepts.
+ * - **Value**: JSON-serializing the full `IStorageEnvelope<string>` and
+ *   storing it as the text body of a synthetic `Response` object with the
+ *   `Content-Type: application/json` header.
+ *
+ * These adaptations are entirely internal. Callers interact only with the
+ * standard `IStorageBackend<string>` interface.
+ *
+ * ## Data flow: write
+ * ```txt
+ * Pipeline (outside this class)
+ *   │  value -> zod.parse -> serialize -> encrypt -> envelope{ payload: string }
+ *   │
+ *   ▼
+ * CacheBackend.write(key, envelope)
+ *   │
+ *   ├─[no transactionId]──────────────────────────────────────────────────────┐
+ *   │                                                                         │
+ *   │   canonicalKeyToURL(key)  ->  'https://storage.internal/<key>'          │
+ *   │   JSON.stringify(envelope) ->  envelopeJson                             │
+ *   │   new Response(envelopeJson, { headers: { 'Content-Type': 'application/json' } })
+ *   │   cache.put(url, response)                                              │
+ *   │   _index.set(key, { written_at, expires_at, weight, schema_version })   │
+ *   │   [optional] _enforceMaxEntries()                                       │
+ *   │                                                                         │
+ *   └─[transactionId present]──────────────────────────────────────────────────┘
+ *       tx.bufferWrite(key, JSON.stringify(envelope))
+ *       -> ops[] grows; zero Cache API activity until commit()
+ * ```
+ *
+ * ## Data flow: read
+ * ```txt
+ * CacheBackend.read(key)
+ *   │
+ *   ├── _index.get(key)  ->  null  ->  return null
+ *   │
+ *   ├── TTL check (_isExpired)
+ *   │     true  ->  cache.delete(url) + _index.delete(key)  ->  return null
+ *   │
+ *   ├── cache.match(url)   ->  null  ->  stale index cleanup  ->  return null
+ *   │
+ *   ├── response.text()  ->  envelopeJson
+ *   │
+ *   ├── JSON.parse(envelopeJson)  ->  IStorageEnvelope<string>
+ *   │
+ *   ├── _readCount[key]++    <- LFU tracking
+ *   │
+ *   └── return envelope
+ *         │
+ *         ▼
+ *       Pipeline (outside this class)
+ *         decrypt -> user deserializer -> zod.parse -> typed value
+ * ```
+ *
+ * ## Transaction commit sequence
+ * ```txt
+ * CacheTransaction.commit()
+ *   │
+ *   ▼
+ * CacheBackend._applyCommit(txId, ops)
+ *   │
+ *   ├── for each op in ops:
+ *   │     'write'  ->  cache.put(url, response) + _index.set(key, meta)
+ *   │     'delete' ->  cache.delete(url) + _index.delete(key)
+ *   │     'clear'  ->  iterate cache.keys(), delete matching, _index sweep
+ *   │
+ *   └── _transactions.delete(txId)
+ * ```
+ *
+ * ## In-memory index
+ * The Cache API cannot list entries by the start of a key. It also cannot read
+ * the metadata of an entry (TTL, weight, schema version) without the full body
+ * of the response. So `CacheBackend` keeps the metadata of each stored entry in
+ * memory, in `_index: Map<TCanonicalKey, ICacheIndexEntry>`. `query()`,
+ * `count()`, the TTL checks and the eviction use it, and do not scan the cache.
+ *
+ * The index is loaded from the cache at `initialize()` time by iterating all
+ * cache keys and fetching each Response body. This is the only time the index
+ * is rebuilt from the cache. After that, all mutations (write, delete, clear)
+ * update the index atomically alongside the Cache API call.
+ *
+ * A stale index entry (present in `_index` but missing from the cache) is
+ * silently removed during `read()` or `query()`. A missing index entry (present
+ * in cache but not in `_index`) is repopulated during `initialize()`. The cache
+ * is the source of truth for recovery.
+ *
+ * ## No crash recovery
+ * Unlike the OPFS backend, `CacheBackend` provides no write-ahead log and no
+ * crash recovery mechanism. Transactions are `'best-effort'` only. If the
+ * process dies mid-commit, the cache is left in a partially applied state. On
+ * next `initialize()`, the index is rebuilt from whatever entries the cache
+ * still holds, which is a self-healing but non-atomic approach.
+ *
+ * ## TRaw = string
+ * `CacheBackend` is typed `IStorageBackend<string>`. `envelope.payload` is
+ * always an **already-encrypted, already-serialized** string by the time it
+ * reaches this backend. The backend stores it verbatim inside the JSON-encoded
+ * envelope body and returns it as-is on read.
+ *
+ * @see {@link https://developer.mozilla.org/en-US/docs/Web/API/CacheStorage | MDN: CacheStorage}
+ * @see {@link https://developer.mozilla.org/en-US/docs/Web/API/Cache | MDN: Cache}
+ * @see {@link IStorageBackend} for the full interface contract.
+ * @see {@link CacheTransaction} for the transaction implementation.
+ */
+
+import {
+  BACKEND_KIND,
+  TRANSACTION_STRENGTH,
+  EVICTION_POLICY,
+  TRANSACTION_OP_KIND,
+  BYTES_PER_MIB,
+  PROBE,
+} from '../../storage.const';
+import {
+  BackendNotReadyError,
+  TransactionStrengthError,
+  UnknownTransactionError,
+} from '../../storage.error';
+import { estimateStorage } from '../../storage.io';
+import type {
+  IStorageBackend,
+  TBackendKind,
+  TTransactionStrength,
+  TCanonicalKey,
+  ICapabilityResult,
+  IStorageEnvelope,
+  IWriteOptions,
+  IReadOptions,
+  IStorageQuery,
+  IQuotaEstimate,
+  TEvictionPolicy,
+} from '../../storage.types';
+
+import { CACHE_KEY_NAMESPACE, CACHE_STAMP_URL } from './cache.const';
+import { deleteCache, hasCacheStorage, openCache } from './cache.io';
+import type { ICacheIndexEntry, ICacheBackendConfig, TCacheBufferedOp } from './cache.types';
+import { urlToCanonicalKey, canonicalKeyToURL } from './cache.utils';
+import { CacheTransaction } from './transaction/transaction';
+
+// ─────────────────────────────────────────────────────────────────────────────
+// CacheBackend
+// ─────────────────────────────────────────────────────────────────────────────
+
+/**
+ * @summary CacheStorage-backed implementation of `IStorageBackend<string>`.
+ *
+ * @description
+ * `CacheBackend` stores `IStorageEnvelope<string>` values using the browser's
+ * Cache API. Each envelope is JSON-serialized and wrapped in a synthetic
+ * `Response` object. Each canonical key is mapped to a synthetic URL so the
+ * Cache API can key on it.
+ *
+ * **When to use**: when IndexedDB and OPFS are unavailable and a persistent
+ * storage option that exceeds `localStorage`'s 5 MB limit is still required.
+ * CacheStorage shares the same origin-partitioned quota pool as IndexedDB and
+ * OPFS (you can read it with `navigator.storage.estimate()`), so it can
+ * accommodate substantially larger datasets.
+ *
+ * **Limitations vs. OPFS / IndexedDB**:
+ * - Transaction strength is `'best-effort'` only, with no WAL, no crash
+ *   recovery.
+ * - No native enumeration by prefix. Prefix queries iterate the in-memory
+ *   index.
+ * - Browser may evict entries under storage pressure without notice in some
+ *   environments (though this is rare for explicitly named Cache buckets).
+ * - Unavailable in Firefox private mode (probe returns `available: false`).
+ *
+ * **In-memory index**: `CacheBackend` maintains a `Map<TCanonicalKey, ICacheIndexEntry>`
+ * mirroring lightweight entry metadata (TTL, weight, schema version) to avoid
+ * repeatedly fetching Response bodies just for metadata inspection. The index
+ * is populated at `initialize()` time and kept in sync on every mutation.
+ *
+ * @example Basic lifecycle
+ * ```ts
+ * const backend = new CacheBackend({ cacheName: 'app-storage' })
+ *
+ * const probe = await backend.probe()
+ * if (!probe.available) throw new Error(probe.reason)
+ *
+ * await backend.initialize()
+ *
+ * const key = 'myapp:chrome:130:auth:session' as TCanonicalKey
+ * await backend.write(key, {
+ *   payload:        'AES-GCM-ENCRYPTED',
+ *   schema_version: 1,
+ *   written_at:     Date.now(),
+ *   expires_at:     Date.now() + 3_600_000,
+ *   weight:         5,
+ *   backend:        'cache',
+ * })
+ *
+ * const envelope = await backend.read(key)
+ * // envelope.payload === 'AES-GCM-ENCRYPTED'
+ *
+ * await backend.close()
+ * ```
+ *
+ * @example Transactional write
+ * ```ts
+ * const tx = await backend.beginTransaction()
+ * try {
+ *   await backend.write(keyA, envelopeA, { transactionId: tx.id })
+ *   await backend.delete(keyB,           { transactionId: tx.id })
+ *   await tx.commit()
+ * } catch {
+ *   await tx.rollback()
+ * }
+ * ```
+ *
+ * @see {@link CacheTransaction} for the transaction model.
+ * @see {@link https://developer.mozilla.org/en-US/docs/Web/API/CacheStorage | MDN: CacheStorage}
+ */
+export class CacheBackend implements IStorageBackend<string> {
+  /**
+   * @summary The kind of the backend.
+   */
+  readonly kind: TBackendKind = BACKEND_KIND.CACHE;
+
+  /**
+   * @summary The strongest transaction that the backend can give.
+   * @description
+   * CacheStorage has no native transaction primitive. Ops are applied
+   * sequentially with no atomic rollback on crash.
+   */
+  readonly transactionStrength: TTransactionStrength = TRANSACTION_STRENGTH.BEST_EFFORT;
+
+  /**
+   * @summary Priority 2 in the backend fallback chain, after IndexedDB (0) and
+   * OPFS (1), ahead of LocalStorage (3) and Memory (4).
+   */
+  readonly priority: number = 2;
+
+  // ── Config ────────────────────────────────────────────────────────────────
+
+  private readonly _cacheName: string;
+  private readonly _maxEntries?: number;
+
+  // ── Runtime state ─────────────────────────────────────────────────────────
+
+  private _cache: Cache | null = null;
+  private _initialized: boolean = false;
+  private _transactions: Map<string, CacheTransaction> = new Map();
+
+  /**
+   * Lightweight in-memory metadata mirror for all cache entries.
+   *
+   * Populated at `initialize()` by iterating the cache bucket. Updated
+   * atomically on every write / delete / clear so it stays in sync without
+   * requiring a cache re-scan. Used to answer TTL checks, count queries,
+   * prefix scans, and eviction candidate sorting without fetching Response bodies.
+   */
+  private _index: Map<TCanonicalKey, ICacheIndexEntry> = new Map();
+
+  /**
+   * In-session read-access counter. Incremented on every successful `read()`.
+   * Used as the tie-breaker during LFU eviction. Resets to zero on reload and
+   * on entry overwrite.
+   *
+   * @see {@link evict} for the eviction model.
+   */
+  private _readCount: Map<TCanonicalKey, number> = new Map();
+
+  /** The stamp that this instance wrote or saw last, or `null` when the cache has none. */
+  private _stamp: string | null = null;
+
+  /** Whether this instance wrote its stamp since the last `refresh()`. One stamp for each request is enough. */
+  private _stamped: boolean = false;
+
+  /**
+   * @summary Makes a `CacheBackend`.
+   */
+  constructor({ cacheName, maxEntries }: ICacheBackendConfig = {}) {
+    this._cacheName = cacheName ?? 'storage-cache';
+    this._maxEntries = maxEntries;
+  }
+
+  // ── Lifecycle ─────────────────────────────────────────────────────────────
+
+  /**
+   * @summary Perform a write/match/delete smoke test to confirm CacheStorage
+   * is usable in the current environment.
+   *
+   * @description
+   * Does a small round trip in a temporary cache bucket. It writes a synthetic
+   * entry, reads it, checks the body, then deletes the entry and the bucket.
+   * Returns `{ available: false }` if any step throws or the read-back body
+   * does not match the written value. This covers the known Firefox
+   * private-mode failure case where `caches.open()` throws `SecurityError`.
+   *
+   * The probe uses a separate cache name (`__probe_<timestamp>__`) so it
+   * does not pollute the application's cache bucket.
+   *
+   * @returns A `ICapabilityResult` with `available: true` and a round-trip
+   *   latency measurement on success, or `available: false` with a human-readable
+   *   `reason` on failure.
+   */
+  async probe(): Promise<ICapabilityResult> {
+    const start = performance.now();
+    const probeName = `__cache_probe_${Date.now()}__`;
+
+    try {
+      if (!hasCacheStorage()) {
+        return {
+          available: false,
+          reason: 'CacheStorage (caches) is not available in this context',
+        };
+      }
+
+      const probeCache = await openCache(probeName);
+      const probeURL = `${CACHE_KEY_NAMESPACE}/__probe__`;
+      await probeCache.put(
+        probeURL,
+        new Response(PROBE, { headers: { 'Content-Type': 'text/plain' } }),
+      );
+      const response = await probeCache.match(probeURL);
+      if (!response)
+        return {
+          available: false,
+          reason: 'CacheStorage probe: cache.match returned null after put',
+        };
+
+      const body = await response.text();
+      if (body !== PROBE)
+        return { available: false, reason: 'CacheStorage probe: read-back body mismatch' };
+
+      await probeCache.delete(probeURL);
+      await deleteCache(probeName);
+
+      return { available: true, latency: performance.now() - start };
+    } catch (err) {
+      try {
+        await deleteCache(probeName);
+      } catch {
+        /* best-effort cleanup */
+      }
+      return {
+        available: false,
+        reason: err instanceof Error ? err.message : String(err),
+      };
+    }
+  }
+
+  /**
+   * @summary Open the cache bucket and rebuild the in-memory index from
+   * existing entries.
+   *
+   * @description
+   * Boot sequence:
+   * 1. `caches.open(cacheName)`: opens (or creates) the named cache bucket.
+   * 2. `cache.keys()`: retrieves all `Request` objects currently in the bucket.
+   * 3. For each key, `cache.match()` fetches the `Response` and parses the
+   *    JSON envelope body to extract index metadata.
+   * 4. Entries whose URL does not match the `CACHE_KEY_NAMESPACE` prefix are
+   *    silently skipped (defensive filtering against accidental cross-contamination).
+   * 5. The `_index` is populated with one `ICacheIndexEntry` per recovered entry.
+   * 6. `_initialized = true`.
+   *
+   * An `AbortSignal` is checked after each key is processed. If aborted
+   * mid-init, the index may be partially populated. A later `close()` followed
+   * by `initialize()` will rebuild it fully.
+   *
+   * @param signal - Optional abort signal. Checked between each key load.
+   * @throws {DOMException} If `caches.open()` throws (for example storage
+   * permission denied).
+   */
+  async initialize(signal?: AbortSignal): Promise<void> {
+    signal?.throwIfAborted();
+
+    this._cache = await openCache(this._cacheName);
+    this._stamp = await this._readStamp();
+    this._index = await this._readIndex(signal);
+    this._initialized = true;
+  }
+
+  /**
+   * @summary Rebuild the in-memory index when another coordinator changed the cache.
+   *
+   * @description
+   * Compares the stamp in the cache with the last one that this instance saw. The same stamp means that
+   * no other coordinator changed an entry, so the usual cost is one small `cache.match()`.
+   *
+   * @returns {Promise<void>} Resolves when the index is current.
+   * @throws {BackendNotReadyError} If the backend has not been initialized.
+   */
+  async refresh(): Promise<void> {
+    this._assertInitialized();
+    this._stamped = false;
+    const stamp = await this._readStamp();
+    if (stamp === this._stamp) return;
+    this._index = await this._readIndex();
+    this._stamp = stamp;
+  }
+
+  /** Reads the stamp of the last change, or `null` when no instance wrote one. */
+  private async _readStamp(): Promise<string | null> {
+    return (await (await this._cache!.match(CACHE_STAMP_URL))?.text()) ?? null;
+  }
+
+  /**
+   * Tells the other coordinators that this one changes entries. It comes before the change, so a
+   * coordinator that dies in the middle of a request leaves a new stamp.
+   */
+  private async _touch(): Promise<void> {
+    if (this._stamped) return;
+    const stamp = crypto.randomUUID();
+    await this._cache!.put(CACHE_STAMP_URL, new Response(stamp));
+    this._stamp = stamp;
+    this._stamped = true;
+  }
+
+  /** Builds the index from the entries in the cache. */
+  private async _readIndex(signal?: AbortSignal): Promise<Map<TCanonicalKey, ICacheIndexEntry>> {
+    const index = new Map<TCanonicalKey, ICacheIndexEntry>();
+    const requests = await this._cache!.keys();
+    for (const request of requests) {
+      signal?.throwIfAborted();
+
+      const key = urlToCanonicalKey(request.url);
+      if (!key) continue; // Skip any non-storage entries
+
+      try {
+        const response = await this._cache!.match(request);
+        if (!response) continue;
+
+        const envelope = JSON.parse(await response.text()) as IStorageEnvelope<string>;
+        index.set(key, {
+          schema_version: envelope.schema_version,
+          written_at: envelope.written_at,
+          expires_at: envelope.expires_at,
+          weight: envelope.weight,
+          backend: envelope.backend,
+        });
+      } catch {
+        // Corrupted entry. Skip. Leave in cache but omit from index. It will be
+        // invisible to read/query and cleaned up on next eviction.
+      }
+    }
+    return index;
+  }
+
+  /**
+   * @summary Roll back all pending transactions and release in-memory state.
+   *
+   * @description
+   * Does not delete the cache bucket or its entries. The stored data persists
+   * in the browser's CacheStorage across page loads. A later `initialize()`
+   * will restore the index from the cache.
+   *
+   * Pending transactions are rolled back (buffer discarded. No Cache API writes
+   * occur) before the index and read-count map are cleared.
+   */
+  async close(): Promise<void> {
+    for (const tx of this._transactions.values()) {
+      try {
+        await tx.rollback();
+      } catch {
+        /* already settled */
+      }
+    }
+    this._transactions.clear();
+    this._index.clear();
+    this._readCount.clear();
+    this._stamp = null;
+    this._stamped = false;
+    this._cache = null;
+    this._initialized = false;
+  }
+
+  // ── Core CRUD ─────────────────────────────────────────────────────────────
+
+  /**
+   * @summary Write a `IStorageEnvelope<string>` to the cache under `key`.
+   *
+   * @description
+   * Serializes the envelope to JSON, wraps it in a synthetic `Response`, and
+   * stores it with `cache.put(syntheticURL, response)`. The in-memory index is
+   * updated atomically. If `maxEntries` is configured and the write would push
+   * the entry count over the limit, `_enforceMaxEntries()` is called to evict
+   * the least-recently-written entries before resolving.
+   *
+   * If `options.transactionId` is set, the op is buffered inside the named
+   * transaction and no Cache API writes occur until `commit()`.
+   *
+   * @param key      - The canonical key to write under.
+   * @param envelope - The already-encrypted, already-serialized envelope.
+   * @param options  - Optional write options (TTL override, weight, transactionId).
+   *
+   * @throws {BackendNotReadyError} If the backend has not been initialized.
+   */
+  async write(
+    key: TCanonicalKey,
+    envelope: IStorageEnvelope<string>,
+    options?: IWriteOptions,
+  ): Promise<void> {
+    this._assertInitialized();
+    options?.signal?.throwIfAborted();
+
+    const envelopeJson = JSON.stringify(envelope);
+
+    if (options?.transactionId) {
+      const tx = this._getTransaction(options.transactionId);
+      tx.bufferWrite(key, envelopeJson);
+      return;
+    }
+
+    await this._putEntry(key, envelope, envelopeJson);
+
+    if (this._maxEntries !== undefined && this._index.size > this._maxEntries) {
+      await this._enforceMaxEntries();
+    }
+  }
+
+  /**
+   * @summary Read the raw `IStorageEnvelope<string>` stored under `key`.
+   *
+   * @description
+   * Checks the in-memory index first. Returns `null` immediately if the key is
+   * absent. If TTL checking is enabled (default) and the entry is expired, it
+   * is lazily deleted from the cache and index before returning `null`.
+   *
+   * On a cache miss despite an index hit (stale index entry), the index is
+   * cleaned up and `null` is returned. This self-heals stale index state that
+   * can arise after a cache eviction by the browser.
+   *
+   * Increments `_readCount[key]` on every successful read for LFU tracking.
+   *
+   * **Note**: `options.transactionId` is intentionally ignored. Reads always
+   * reflect committed state. Read-your-own-writes is a pipeline-layer concern.
+   *
+   * @param key     - The canonical key to read.
+   * @param options - Optional read options (`respectTtl`, `signal`).
+   * @returns The raw envelope, or `null` if absent or expired.
+   *
+   * @throws {BackendNotReadyError} If the backend has not been initialized.
+   */
+  async read(key: TCanonicalKey, options?: IReadOptions): Promise<IStorageEnvelope<string> | null> {
+    this._assertInitialized();
+
+    const indexEntry = this._index.get(key);
+    if (!indexEntry) return null;
+
+    const respectTtl = options?.respectTtl ?? true;
+    if (respectTtl && this._isExpired(indexEntry)) {
+      await this._deleteEntry(key);
+      return null;
+    }
+
+    const url = canonicalKeyToURL(key);
+    const response = await this._cache!.match(url);
+
+    if (!response) {
+      // Stale index. Cache was evicted by browser. Clean up
+      this._index.delete(key);
+      this._readCount.delete(key);
+      return null;
+    }
+
+    let envelope: IStorageEnvelope<string>;
+    try {
+      envelope = JSON.parse(await response.text()) as IStorageEnvelope<string>;
+    } catch {
+      // Corrupted response body. Treat as missing
+      await this._deleteEntry(key);
+      return null;
+    }
+
+    this._readCount.set(key, (this._readCount.get(key) ?? 0) + 1);
+    return envelope;
+  }
+
+  /**
+   * @summary Delete the entry at `key` from the cache.
+   *
+   * @description
+   * Idempotent: it resolves without error if the key is not present in the
+   * index or the cache. If `options.transactionId` is set, the op is buffered.
+   *
+   * @param key     - The canonical key to delete.
+   * @param options - Optional `{ transactionId?, signal? }`.
+   *
+   * @throws {BackendNotReadyError} If the backend has not been initialized.
+   */
+  async delete(
+    key: TCanonicalKey,
+    options?: { transactionId?: string; signal?: AbortSignal },
+  ): Promise<void> {
+    this._assertInitialized();
+    options?.signal?.throwIfAborted();
+
+    if (options?.transactionId) {
+      const tx = this._getTransaction(options.transactionId);
+      tx.bufferDelete(key);
+      return;
+    }
+
+    await this._deleteEntry(key);
+  }
+
+  /**
+   * @summary Delete all entries whose canonical key starts with `prefix`.
+   *
+   * @description
+   * If `prefix` is omitted, all entries in this cache bucket are deleted (full
+   * clear). Iterates the in-memory index to identify matching keys. Cache API
+   * deletes are performed sequentially. The index is updated atomically
+   * alongside each cache delete.
+   *
+   * The `signal` is checked between each delete. If `options.transactionId`
+   * is set, the op is buffered.
+   *
+   * @param prefix  - Optional key prefix. Omit to clear all entries.
+   * @param options - Optional `{ signal?, transactionId? }`.
+   *
+   * @throws {BackendNotReadyError} If the backend has not been initialized.
+   */
+  async clear(
+    prefix?: string,
+    options?: { signal?: AbortSignal; transactionId?: string },
+  ): Promise<void> {
+    this._assertInitialized();
+
+    if (options?.transactionId) {
+      const tx = this._getTransaction(options.transactionId);
+      tx.bufferClear(prefix);
+      return;
+    }
+    options?.signal?.throwIfAborted();
+
+    const toDelete: TCanonicalKey[] = [];
+    for (const key of this._index.keys()) {
+      if (!prefix || key.startsWith(prefix)) toDelete.push(key);
+    }
+
+    for (const key of toDelete) {
+      options?.signal?.throwIfAborted();
+      await this._deleteEntry(key);
+    }
+  }
+
+  // ── Query ─────────────────────────────────────────────────────────────────
+
+  /**
+   * @summary Return all raw envelopes matching the query criteria.
+   *
+   * @description
+   * Performs prefix and schema-version filtering against the in-memory index
+   * (O(n) scan, no Cache API calls). For each matching, non-expired entry,
+   * the full Response body is fetched from the cache and the envelope is
+   * reconstructed. Expired or unreadable entries are lazily deleted during
+   * the scan, and the index is updated accordingly.
+   *
+   * Results are collected in insertion order, then sliced by `q.offset` and
+   * `q.limit`. The signal is checked between each cache fetch.
+   *
+   * @param q       - Query parameters (prefix, schema_version, limit, offset, excludeExpired).
+   * @param options - Optional `{ signal? }`.
+   * @returns Array of `{ key, envelope }` pairs for all matching entries.
+   *
+   * @throws {BackendNotReadyError} If the backend has not been initialized.
+   */
+  async query(
+    q: IStorageQuery,
+    options?: { signal?: AbortSignal },
+  ): Promise<Array<{ key: TCanonicalKey; envelope: IStorageEnvelope<string> }>> {
+    this._assertInitialized();
+
+    const excludeExpired = q.excludeExpired ?? true;
+    const results: Array<{ key: TCanonicalKey; envelope: IStorageEnvelope<string> }> = [];
+    const toDelete: TCanonicalKey[] = [];
+
+    for (const [key, indexEntry] of this._index) {
+      options?.signal?.throwIfAborted();
+
+      if (q.prefix && !key.startsWith(q.prefix)) continue;
+      if (q.schema_version !== undefined && indexEntry.schema_version !== q.schema_version)
+        continue;
+      if (excludeExpired && this._isExpired(indexEntry)) {
+        toDelete.push(key);
+        continue;
+      }
+
+      const url = canonicalKeyToURL(key);
+      const response = await this._cache!.match(url);
+
+      if (!response) {
+        toDelete.push(key);
+        continue;
+      }
+
+      try {
+        const envelope = JSON.parse(await response.text()) as IStorageEnvelope<string>;
+        results.push({ key, envelope });
+      } catch {
+        toDelete.push(key);
+      }
+    }
+
+    for (const key of toDelete) await this._deleteEntry(key);
+
+    const offset = q.offset ?? 0;
+    const limit = q.limit ?? results.length;
+    return results.slice(offset, offset + limit);
+  }
+
+  /**
+   * @summary Return the count of entries matching the optional key prefix.
+   *
+   * @description
+   * Uses the in-memory index, with no Cache API calls. The count includes all
+   * index entries regardless of TTL (expired entries that have not yet been
+   * lazily cleaned up are counted). For an expired-exclusive count, call
+   * `query({ excludeExpired: true })` instead.
+   *
+   * @param prefix - Optional key prefix. Omit to count all entries.
+   * @returns Integer count of matching entries.
+   *
+   * @throws {BackendNotReadyError} If the backend has not been initialized.
+   */
+  async count(prefix?: string): Promise<number> {
+    this._assertInitialized();
+    if (!prefix) return this._index.size;
+    let n = 0;
+    for (const key of this._index.keys()) {
+      if (key.startsWith(prefix)) n++;
+    }
+    return n;
+  }
+
+  // ── Transactions ──────────────────────────────────────────────────────────
+
+  /**
+   * @summary Open a new best-effort transaction.
+   *
+   * @description
+   * Returns a `CacheTransaction` whose buffered ops are applied sequentially
+   * to the cache on `commit()`. There is no WAL, no crash recovery, and no
+   * isolation from concurrent readers in other tabs.
+   *
+   * `'serializable'` and `'compensating'` strength requests are rejected
+   * immediately. CacheStorage cannot provide either. Use IndexedDB for
+   * serializable guarantees or OPFS for compensating (WAL-backed) transactions.
+   *
+   * @param strength - Must be `'best-effort'` or omitted.
+   * @returns A `CacheTransaction` cast to the narrower `ITransaction` interface.
+   *
+   * @throws {TransactionStrengthError} If `strength` is `'serializable'` or `'compensating'`.
+   * @throws {BackendNotReadyError} If the backend has not been initialized.
+   */
+  async beginTransaction(strength?: TTransactionStrength): Promise<CacheTransaction> {
+    this._assertInitialized();
+
+    if (
+      strength === TRANSACTION_STRENGTH.SERIALIZABLE ||
+      strength === TRANSACTION_STRENGTH.COMPENSATING
+    ) {
+      throw new TransactionStrengthError(
+        `[CacheBackend] Requested transaction strength "${strength}" is not supported. ` +
+          'CacheStorage supports only "best-effort" transactions. ' +
+          'Use IndexedDB for serializable or OPFS for compensating transactions.',
+      );
+    }
+
+    const tx = new CacheTransaction(
+      (txId: string, ops: TCacheBufferedOp[]) => this._applyCommit(txId, ops),
+      (txId: string) => this._transactions.delete(txId),
+    );
+    this._transactions.set(tx.id, tx);
+    return tx;
+  }
+
+  /**
+   * @summary Check whether any (or a specific) transaction is currently active.
+   *
+   * @description
+   * When called without an argument, returns `true` if there is at least one
+   * unsettled transaction in the registry. When called with a `txId`, returns
+   * `true` only if that specific transaction is present and unsettled.
+   *
+   * @param txId - Optional transaction ID to check.
+   * @returns `true` if the specified (or any) transaction is active.
+   */
+  isTransactionActive(txId?: string): boolean {
+    try {
+      if (txId) return this._transactions.has(txId);
+      return this._transactions.size > 0;
+    } catch {
+      return false;
+    }
+  }
+
+  // ── Quota ─────────────────────────────────────────────────────────────────
+
+  /**
+   * @summary Estimate storage usage for the current origin's CacheStorage
+   * quota pool.
+   *
+   * @description
+   * Prefers `navigator.storage.estimate()` which returns the true quota and
+   * usage for the entire origin (shared across CacheStorage, IndexedDB, and
+   * OPFS). When the Quota API throws or does not exist, it uses an estimate:
+   * the sum of the envelope sizes, times 2 for UTF-16, against a limit of 500
+   * MB.
+   *
+   * @returns A `IQuotaEstimate` with `used`, `available`, and `ratio` fields.
+   *
+   * @throws {BackendNotReadyError} If the backend has not been initialized.
+   */
+  async estimateQuota(): Promise<IQuotaEstimate> {
+    this._assertInitialized();
+
+    try {
+      const estimate = await estimateStorage();
+      const quota = estimate.quota ?? 0;
+      const soFar = estimate.usage ?? 0;
+      return {
+        used: soFar,
+        available: Math.max(0, quota - soFar),
+        ratio: quota > 0 ? soFar / quota : 0,
+      };
+    } catch {
+      // Approximation: sum key + envelope lengths as UTF-16 byte count
+      let used = 0;
+      for (const [key, entry] of this._index) {
+        used += key.length * 2;
+        used += JSON.stringify(entry).length * 2; // rough per-entry estimate
+      }
+      const softCap = 500 * BYTES_PER_MIB;
+      return { used, available: Math.max(0, softCap - used), ratio: Math.min(1, used / softCap) };
+    }
+  }
+
+  /**
+   * @summary Evict entries to reclaim storage space.
+   *
+   * @description
+   * Runs in two phases:
+   *
+   * ### Phase 1: Free TTL sweep
+   * All entries whose `expires_at < Date.now()` are deleted from the cache
+   * and index. If the bytes freed in this phase satisfy `targetBytes`,
+   * eviction stops here.
+   *
+   * ### Phase 2: Weighted eviction
+   * Remaining entries are sorted ascending by `weight` (lower weight =
+   * evicted first). Ties are broken by `policy`:
+   * - `'lru'` / `'fifo'`: oldest `written_at` first.
+   * - `'lfu'`: lowest `_readCount` first (in-session only. It resets on
+   *   reload).
+   * - `'user'`: `comparator` function supplied by the caller.
+   *
+   * When `policy === 'user'`, the comparator receives `IStorageEnvelope<string>`
+   * objects whose `payload` field is an **empty string** `''`. Fetching all
+   * payloads just to sort candidates for eviction would require reading every
+   * Response body, which is prohibitively expensive for large stores.
+   * Comparators that need payload content should maintain an external index or
+   * use a different policy.
+   *
+   * Byte estimation is based on the serialized envelope size (index entry + key
+   * length * 2 as a UTF-16 proxy). This is an approximation. Actual cache
+   * memory usage varies by browser implementation.
+   *
+   * @param targetBytes - Stop evicting once this many bytes have been freed.
+   * @param policy      - Tie-breaking eviction policy.
+   * @param comparator  - Custom comparator, only consulted when
+   * `policy === 'user'`.
+   * @returns Approximate number of bytes freed.
+   *
+   * @throws {BackendNotReadyError} If the backend has not been initialized.
+   */
+  async evict(
+    targetBytes: number,
+    policy: TEvictionPolicy,
+    comparator?: (
+      a: { key: TCanonicalKey; envelope: IStorageEnvelope<string> },
+      b: { key: TCanonicalKey; envelope: IStorageEnvelope<string> },
+    ) => number,
+  ): Promise<number> {
+    this._assertInitialized();
+
+    // Phase 1: free TTL sweep
+    let freed = 0;
+    const stale: TCanonicalKey[] = [];
+    for (const [key, entry] of this._index) {
+      if (this._isExpired(entry)) stale.push(key);
+    }
+    for (const key of stale) {
+      freed += this._approximateEntryBytes(key);
+      await this._deleteEntry(key);
+    }
+    if (freed >= targetBytes) return freed;
+
+    // Phase 2: weighted eviction
+    const candidates = [...this._index.entries()].map(([key, entry]) => ({ key, entry }));
+    candidates.sort((a, b) => {
+      const weightDiff = a.entry.weight - b.entry.weight;
+      if (weightDiff !== 0) return weightDiff;
+
+      if (policy === EVICTION_POLICY.USER && comparator) {
+        const stub = (
+          key: TCanonicalKey,
+          entry: ICacheIndexEntry,
+        ): { key: TCanonicalKey; envelope: IStorageEnvelope<string> } => ({
+          key,
+          envelope: {
+            payload: '',
+            schema_version: entry.schema_version,
+            written_at: entry.written_at,
+            expires_at: entry.expires_at,
+            weight: entry.weight,
+            backend: entry.backend,
+          },
+        });
+        return comparator(stub(a.key, a.entry), stub(b.key, b.entry));
+      }
+      return this._defaultTieBreak(a.key, a.entry, b.key, b.entry, policy);
+    });
+
+    for (const { key } of candidates) {
+      if (freed >= targetBytes) break;
+      freed += this._approximateEntryBytes(key);
+      await this._deleteEntry(key);
+    }
+
+    return freed;
+  }
+
+  // ── Private: atomic ops ───────────────────────────────────────────────────
+
+  /**
+   * Write one entry to the cache and update the index. Does NOT enforce
+   * `maxEntries`. Callers are responsible for calling `_enforceMaxEntries()`
+   * after all writes in a batch.
+   */
+  private async _putEntry(
+    key: TCanonicalKey,
+    envelope: IStorageEnvelope<string>,
+    envelopeJson: string,
+  ): Promise<void> {
+    const url = canonicalKeyToURL(key);
+    const response = new Response(envelopeJson, {
+      headers: { 'Content-Type': 'application/json' },
+    });
+    await this._touch();
+    await this._cache!.put(url, response);
+    this._index.set(key, {
+      schema_version: envelope.schema_version,
+      written_at: envelope.written_at,
+      expires_at: envelope.expires_at,
+      weight: envelope.weight,
+      backend: envelope.backend,
+    });
+    this._readCount.delete(key); // Reset LFU counter on overwrite
+  }
+
+  /**
+   * Delete one entry from the cache and update the index. Idempotent.
+   */
+  private async _deleteEntry(key: TCanonicalKey): Promise<void> {
+    const url = canonicalKeyToURL(key);
+    await this._touch();
+    await this._cache!.delete(url); // No-op if already absent
+    this._index.delete(key);
+    this._readCount.delete(key);
+  }
+
+  /**
+   * Apply a full prefix clear against the cache. Updates the index for each
+   * deleted entry. Called by `clear()` for non-transactional clears and by
+   * `_applyCommit()` for buffered clear ops.
+   */
+  private async _applyClear(prefix?: string, signal?: AbortSignal): Promise<void> {
+    const toDelete: TCanonicalKey[] = [];
+    for (const key of this._index.keys()) {
+      if (!prefix || key.startsWith(prefix)) toDelete.push(key);
+    }
+    for (const key of toDelete) {
+      signal?.throwIfAborted();
+      await this._deleteEntry(key);
+    }
+  }
+
+  // ── Private: transaction commit ───────────────────────────────────────────
+
+  /**
+   * Called by `CacheTransaction.commit()` to apply buffered ops sequentially.
+   *
+   * No WAL is written. Ops are applied directly to the cache. If a single op
+   * throws, the error propagates and the transaction is removed from the
+   * registry. The cache is left in a partially applied state.
+   */
+  private async _applyCommit(txId: string, ops: TCacheBufferedOp[]): Promise<void> {
+    try {
+      for (const op of ops) {
+        switch (op.kind) {
+          case TRANSACTION_OP_KIND.WRITE: {
+            const envelope = JSON.parse(op.envelopeJson) as IStorageEnvelope<string>;
+            await this._putEntry(op.key, envelope, op.envelopeJson);
+            break;
+          }
+          case TRANSACTION_OP_KIND.DELETE:
+            await this._deleteEntry(op.key);
+            break;
+          case TRANSACTION_OP_KIND.CLEAR:
+            await this._applyClear(op.prefix);
+            break;
+        }
+      }
+
+      if (this._maxEntries !== undefined && this._index.size > this._maxEntries) {
+        await this._enforceMaxEntries();
+      }
+    } finally {
+      this._transactions.delete(txId);
+    }
+  }
+
+  // ── Private: maxEntries enforcement ───────────────────────────────────────
+
+  /**
+   * Evict the oldest (by `written_at`) entries until the index size is
+   * at or below `_maxEntries`. Called after any write that pushes the count
+   * over the configured limit.
+   */
+  private async _enforceMaxEntries(): Promise<void> {
+    if (this._maxEntries === undefined) return;
+
+    // First, sweep expired entries for free
+    const stale: TCanonicalKey[] = [];
+    for (const [key, entry] of this._index) {
+      if (this._isExpired(entry)) stale.push(key);
+    }
+    for (const key of stale) await this._deleteEntry(key);
+    if (this._index.size <= this._maxEntries) return;
+
+    // Then evict by LRU (oldest written_at)
+    const sorted = [...this._index.entries()].sort(([, a], [, b]) => a.written_at - b.written_at);
+
+    while (this._index.size > this._maxEntries && sorted.length > 0) {
+      const [key] = sorted.shift()!;
+      if (this._index.has(key)) await this._deleteEntry(key);
+    }
+  }
+
+  // ── Private: guards and helpers ───────────────────────────────────────────
+
+  /**
+   * @throws {BackendNotReadyError} When a storage backend was used before `initialize()`.
+   */
+  private _assertInitialized(): void {
+    if (!this._initialized || !this._cache) {
+      throw new BackendNotReadyError(
+        '[CacheBackend] Backend not initialized. Call initialize() first.',
+      );
+    }
+  }
+
+  private _isExpired(entry: ICacheIndexEntry): boolean {
+    return entry.expires_at !== null && entry.expires_at < Date.now();
+  }
+
+  /**
+   * @throws {UnknownTransactionError} When a backend has no active transaction with the given id.
+   */
+  private _getTransaction(id: string): CacheTransaction {
+    const tx = this._transactions.get(id);
+    if (!tx)
+      throw new UnknownTransactionError(`[CacheBackend] No active transaction with id "${id}".`);
+    return tx;
+  }
+
+  private _approximateEntryBytes(key: TCanonicalKey): number {
+    const entry = this._index.get(key);
+    if (!entry) return 0;
+    return key.length * 2 + JSON.stringify(entry).length * 2;
+  }
+
+  private _defaultTieBreak(
+    aKey: TCanonicalKey,
+    aEntry: ICacheIndexEntry,
+    bKey: TCanonicalKey,
+    bEntry: ICacheIndexEntry,
+    policy: TEvictionPolicy,
+  ): number {
+    switch (policy) {
+      case EVICTION_POLICY.LRU:
+      case EVICTION_POLICY.FIFO:
+        return aEntry.written_at - bEntry.written_at;
+      case EVICTION_POLICY.LFU: {
+        const aReads = this._readCount.get(aKey) ?? 0;
+        const bReads = this._readCount.get(bKey) ?? 0;
+        return aReads - bReads;
+      }
+      default:
+        return 0;
+    }
+  }
+}

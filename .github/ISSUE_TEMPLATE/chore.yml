@@ -1,0 +1,23 @@
+name: Chore (cleanup, refactor, tooling)
+description: Work that does not change the behavior for an app, such as dead code, a dependency, documentation or CI.
+labels: ['chore']
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What
+      description: What must change, and where?
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why
+      description: What is the reason?
+    validations:
+      required: true
+  - type: textarea
+    id: risk
+    attributes:
+      label: Risk
+      description: What can break, and which test shows it?

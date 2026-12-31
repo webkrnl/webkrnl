@@ -1,0 +1,59 @@
+{
+  "name": "@webkrnl/state",
+  "version": "0.1.0-rc.2",
+  "description": "The State subsystem of WebKrnl: Device, Settings, Storage and Sync, as its features.",
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./conformance": "./src/conformance/index.ts",
+    "./storage-worker": "./src/storage/coordinator/coordinator.worker.ts"
+  },
+  "files": [
+    "dist"
+  ],
+  "sideEffects": false,
+  "peerDependencies": {
+    "@webkrnl/core": "workspace:*",
+    "@webkrnl/security": "workspace:*",
+    "@webkrnl/transport": "workspace:*"
+  },
+  "devDependencies": {
+    "@webkrnl/core": "workspace:*",
+    "@webkrnl/diagnostics": "workspace:*",
+    "@webkrnl/security": "workspace:*",
+    "@webkrnl/transport": "workspace:*",
+    "zod": "^4.6.5"
+  },
+  "license": "ISC",
+  "publishConfig": {
+    "main": "./dist/index.js",
+    "types": "./dist/index.d.ts",
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "import": "./dist/index.js"
+      },
+      "./conformance": {
+        "types": "./dist/conformance/index.d.ts",
+        "import": "./dist/conformance/index.js"
+      },
+      "./storage-worker": {
+        "types": "./dist/storage/coordinator/coordinator.worker.d.ts",
+        "import": "./dist/storage/coordinator/coordinator.worker.js"
+      }
+    },
+    "access": "public"
+  },
+  "author": "MathAid",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/webkrnl/webkrnl.git",
+    "directory": "packages/state"
+  },
+  "homepage": "https://github.com/webkrnl/webkrnl/tree/main/packages/state#readme",
+  "bugs": {
+    "url": "https://github.com/webkrnl/webkrnl/issues"
+  }
+}

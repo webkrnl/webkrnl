@@ -1,0 +1,50 @@
+version: 2
+updates:
+  # The pnpm workspace: one root lockfile covers every package in packages/*.
+  - package-ecosystem: 'npm'
+    directory: '/'
+    schedule:
+      interval: 'weekly'
+    open-pull-requests-limit: 10
+    groups:
+      # Playwright and the test runner must have versions that work together.
+      test-tooling:
+        patterns:
+          - 'playwright'
+          - 'vitest'
+          - '@vitest/*'
+      typescript-tooling:
+        patterns:
+          - 'typescript'
+          - '@typescript/*'
+          - 'typescript-eslint'
+          - '@typescript-eslint/*'
+          - 'eslint'
+          - 'eslint-*'
+          - '@eslint/*'
+      vue:
+        patterns:
+          - 'vue'
+          - 'vue-router'
+          - '@vitejs/plugin-vue'
+          - 'vue-tsc'
+      react:
+        patterns:
+          - 'react'
+          - 'react-dom'
+          - 'react-router'
+          - '@types/react'
+          - '@types/react-dom'
+      svelte:
+        patterns:
+          - 'svelte'
+          - '@sveltejs/*'
+      angular:
+        patterns:
+          - '@angular/*'
+          - 'rxjs'
+
+  - package-ecosystem: 'github-actions'
+    directory: '/'
+    schedule:
+      interval: 'weekly'
