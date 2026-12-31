@@ -5,7 +5,7 @@
  * ```text
  *   node scripts/release.ts sync             writes publishConfig, files, repository, author, homepage and bugs in each package.json
  *   node scripts/release.ts check            one version, the fields above in sync, dist/ is built, and npm pack has dist/ and no tests
- *   node scripts/release.ts version 0.1.0    sets the version of every package, the note in each README, and the part of the changelog
+ *   node scripts/release.ts version 0.1.0    sets the version of every package, the note and the install block in each README, and the part of the changelog
  *   ```
  *
  * All the packages have one version. This script publishes nothing. `scripts/publish.ts` does it, and
@@ -190,10 +190,13 @@ if (command === 'sync') {
     const replaces = /\breplaces (`.*)$/m.exec(
       /^> \*\*(?:Release candidate|Release)\b.*$/m.exec(readme)?.[0] ?? '',
     )?.[1];
-    const updated = readme.replace(
-      /^> \*\*(Release candidate|Release)\b.*$/m,
-      () => banner + (replaces ? ` It replaces ${replaces}` : ''),
-    );
+    const updated = readme
+      .replace(
+        /^> \*\*(Release candidate|Release)\b.*$/m,
+        () => banner + (replaces ? ` It replaces ${replaces}` : ''),
+      )
+      // The install block names the exact version of each package of WebKrnl.
+      .replace(/^(\s+"@webkrnl\/[\w-]+": ")\d[\w.-]*(",?)$/gm, `$1${argument}$2`);
     if (updated !== readme) writeFileSync(readmePath, updated);
   }
   const day = new Date().toISOString().slice(0, 10);
