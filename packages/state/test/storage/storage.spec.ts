@@ -284,11 +284,11 @@ describe('Storage', () => {
 
   it('expires entries after their time to live', async () => {
     const { storage } = await tab({ database: fresh() });
-    const codes = storage.commands.collection<string>({ name: 'codes', ttl: 30 });
+    const codes = storage.commands.collection<string>({ name: 'codes', ttl: 500 });
     await codes.set('otp', '123456');
     await codes.set('long', 'kept', { ttl: null });
     expect(await codes.get('otp')).toBe('123456');
-    await new Promise((resolve) => setTimeout(resolve, 60));
+    await new Promise((resolve) => setTimeout(resolve, 600));
     expect(await codes.get('otp')).toBeUndefined();
     expect(await codes.get('long')).toBe('kept');
   });
