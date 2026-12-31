@@ -1,6 +1,6 @@
 {
   "name": "@webkrnl/security",
-  "version": "0.1.0-rc.2",
+  "version": "1.0.0",
   "description": "The Security subsystem of WebKrnl: Auth, Crypto and Consent, as its features.",
   "type": "module",
   "main": "./src/index.ts",

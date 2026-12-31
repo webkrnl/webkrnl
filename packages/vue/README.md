@@ -1,6 +1,6 @@
 # <picture><source media="(prefers-color-scheme: dark)" srcset="../../brand/krnl-mark-dark.svg"><img src="../../brand/krnl-mark-light.svg" alt="" height="28"></picture> @webkrnl/vue
 
-> **Release candidate (`0.1.0-rc.2`).** Published to [GitHub Packages](https://github.com/orgs/webkrnl/packages/npm/package/vue) and [JSR](https://jsr.io/@webkrnl/vue).
+> **Release (`1.0.0`).** Published to [npm](https://www.npmjs.com/package/@webkrnl/vue), [JSR](https://jsr.io/@webkrnl/vue) and [GitHub Packages](https://github.com/orgs/webkrnl/packages/npm/package/vue).
 
 The **Vue adapter** of WebKrnl. Every WebKrnl view is an external store, so Vue can use it without an adapter. This package makes it short, and connects vue-router to Page scope. It adds no behavior that the core lacks.
 

@@ -1,6 +1,6 @@
 # <picture><source media="(prefers-color-scheme: dark)" srcset="../../brand/krnl-mark-dark.svg"><img src="../../brand/krnl-mark-light.svg" alt="" height="28"></picture> @webkrnl/express
 
-> **Release candidate (`0.1.0-rc.2`).** Not published yet. It ships with the next release.
+> **Release (`1.0.0`).** Published to [npm](https://www.npmjs.com/package/@webkrnl/express), [JSR](https://jsr.io/@webkrnl/express) and [GitHub Packages](https://github.com/orgs/webkrnl/packages/npm/package/express).
 
 The **Express wrapper** of [`@webkrnl/server-core`](../server-core/README.md). It adds only what Express needs to the binding of its runtime.
 
@@ -9,9 +9,9 @@ The **Express wrapper** of [`@webkrnl/server-core`](../server-core/README.md). I
 ```json
 {
   "dependencies": {
-    "@webkrnl/core": "0.1.0-rc.2",
-    "@webkrnl/server-core": "0.1.0-rc.2",
-    "@webkrnl/express": "0.1.0-rc.2"
+    "@webkrnl/core": "1.0.0",
+    "@webkrnl/server-core": "1.0.0",
+    "@webkrnl/express": "1.0.0"
   }
 }
 ```

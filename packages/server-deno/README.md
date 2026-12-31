@@ -1,6 +1,6 @@
 # <picture><source media="(prefers-color-scheme: dark)" srcset="../../brand/krnl-mark-dark.svg"><img src="../../brand/krnl-mark-light.svg" alt="" height="28"></picture> @webkrnl/server-deno
 
-> **Release candidate (`0.1.0-rc.2`).** Not published yet. It ships with the next release.
+> **Release (`1.0.0`).** Published to [npm](https://www.npmjs.com/package/@webkrnl/server-deno), [JSR](https://jsr.io/@webkrnl/server-deno) and [GitHub Packages](https://github.com/orgs/webkrnl/packages/npm/package/server-deno).
 
 The **Deno binding** of [`@webkrnl/server-core`](../server-core/README.md). Deno serves web `Request` and `Response` objects, so the binding is small. It gives the sockets of Deno to the core, and the HTTP requests to `core.handleHttp`.
 
@@ -9,9 +9,9 @@ The **Deno binding** of [`@webkrnl/server-core`](../server-core/README.md). Deno
 ```json
 {
   "dependencies": {
-    "@webkrnl/core": "0.1.0-rc.2",
-    "@webkrnl/server-core": "0.1.0-rc.2",
-    "@webkrnl/server-deno": "0.1.0-rc.2"
+    "@webkrnl/core": "1.0.0",
+    "@webkrnl/server-core": "1.0.0",
+    "@webkrnl/server-deno": "1.0.0"
   }
 }
 ```

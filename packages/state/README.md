@@ -1,6 +1,6 @@
 # <picture><source media="(prefers-color-scheme: dark)" srcset="../../brand/krnl-mark-dark.svg"><img src="../../brand/krnl-mark-light.svg" alt="" height="28"></picture> @webkrnl/state
 
-> **Release candidate (`0.1.0-rc.2`).** Not published yet. It ships with the next release, and it replaces `@webkrnl/global-state`, `@webkrnl/settings`, `@webkrnl/storage` and `@webkrnl/sync`.
+> **Release (`1.0.0`).** Published to [npm](https://www.npmjs.com/package/@webkrnl/state), [JSR](https://jsr.io/@webkrnl/state) and [GitHub Packages](https://github.com/orgs/webkrnl/packages/npm/package/state). It replaces `@webkrnl/global-state`, `@webkrnl/settings`, `@webkrnl/storage` and `@webkrnl/sync`.
 
 The **State subsystem** of WebKrnl. Its id is `state`, and it has four features. Each feature is addressable: it has its own scope and its own packets, and the kernel addresses it by its full id. Device is centralized, so State is centralized: it starts first, and it cannot be disabled or unloaded. The other features can be disabled one by one.
 
@@ -16,8 +16,8 @@ The **State subsystem** of WebKrnl. Its id is `state`, and it has four features.
 ```json
 {
   "dependencies": {
-    "@webkrnl/core": "0.1.0-rc.2",
-    "@webkrnl/state": "0.1.0-rc.2"
+    "@webkrnl/core": "1.0.0",
+    "@webkrnl/state": "1.0.0"
   }
 }
 ```

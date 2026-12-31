@@ -1,6 +1,6 @@
 # <picture><source media="(prefers-color-scheme: dark)" srcset="../../brand/krnl-mark-dark.svg"><img src="../../brand/krnl-mark-light.svg" alt="" height="28"></picture> @webkrnl/server-node
 
-> **Release candidate (`0.1.0-rc.2`).** Not published yet. It ships with the next release.
+> **Release (`1.0.0`).** Published to [npm](https://www.npmjs.com/package/@webkrnl/server-node), [JSR](https://jsr.io/@webkrnl/server-node) and [GitHub Packages](https://github.com/orgs/webkrnl/packages/npm/package/server-node).
 
 The **Node binding** of [`@webkrnl/server-core`](../server-core/README.md). It gives the sockets and the HTTP requests of a Node `http` or `https` server to the core. Node has no WebSocket server, so this package uses [`ws`](https://github.com/websockets/ws).
 
@@ -9,9 +9,9 @@ The **Node binding** of [`@webkrnl/server-core`](../server-core/README.md). It g
 ```json
 {
   "dependencies": {
-    "@webkrnl/core": "0.1.0-rc.2",
-    "@webkrnl/server-core": "0.1.0-rc.2",
-    "@webkrnl/server-node": "0.1.0-rc.2"
+    "@webkrnl/core": "1.0.0",
+    "@webkrnl/server-core": "1.0.0",
+    "@webkrnl/server-node": "1.0.0"
   }
 }
 ```

@@ -1,6 +1,6 @@
 # <picture><source media="(prefers-color-scheme: dark)" srcset="../../brand/krnl-mark-dark.svg"><img src="../../brand/krnl-mark-light.svg" alt="" height="28"></picture> @webkrnl/core
 
-> **Release candidate (`0.1.0-rc.2`).** Published to [GitHub Packages](https://github.com/orgs/webkrnl/packages/npm/package/core) and [JSR](https://jsr.io/@webkrnl/core).
+> **Release (`1.0.0`).** Published to [npm](https://www.npmjs.com/package/@webkrnl/core), [JSR](https://jsr.io/@webkrnl/core) and [GitHub Packages](https://github.com/orgs/webkrnl/packages/npm/package/core).
 
 The kernel of the platform. Every other `@webkrnl/*` package is built on it.
 

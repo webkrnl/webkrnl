@@ -1,6 +1,6 @@
 # <picture><source media="(prefers-color-scheme: dark)" srcset="../../brand/krnl-mark-dark.svg"><img src="../../brand/krnl-mark-light.svg" alt="" height="28"></picture> @webkrnl/branding
 
-> **Release candidate (`0.1.0-rc.2`).** Not published yet. It ships with the next release, and it replaces `@webkrnl/design-system` and `@webkrnl/translation`.
+> **Release (`1.0.0`).** Published to [npm](https://www.npmjs.com/package/@webkrnl/branding), [JSR](https://jsr.io/@webkrnl/branding) and [GitHub Packages](https://github.com/orgs/webkrnl/packages/npm/package/branding). It replaces `@webkrnl/design-system` and `@webkrnl/translation`.
 
 The **Branding subsystem** of WebKrnl. Its id is `branding`, and it has two features. Each feature is addressable: it has its own scope, and the kernel addresses it by its full id. No feature is centralized: each one can be disabled, and the whole subsystem can be unloaded.
 
@@ -14,9 +14,9 @@ The **Branding subsystem** of WebKrnl. Its id is `branding`, and it has two feat
 ```json
 {
   "dependencies": {
-    "@webkrnl/branding": "0.1.0-rc.2",
-    "@webkrnl/core": "0.1.0-rc.2",
-    "@webkrnl/state": "0.1.0-rc.2"
+    "@webkrnl/branding": "1.0.0",
+    "@webkrnl/core": "1.0.0",
+    "@webkrnl/state": "1.0.0"
   }
 }
 ```

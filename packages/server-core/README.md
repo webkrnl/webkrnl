@@ -1,6 +1,6 @@
 # <picture><source media="(prefers-color-scheme: dark)" srcset="../../brand/krnl-mark-dark.svg"><img src="../../brand/krnl-mark-light.svg" alt="" height="28"></picture> @webkrnl/server-core
 
-> **Release candidate (`0.1.0-rc.2`).** Not published yet. It ships with the next release.
+> **Release (`1.0.0`).** Published to [npm](https://www.npmjs.com/package/@webkrnl/server-core), [JSR](https://jsr.io/@webkrnl/server-core) and [GitHub Packages](https://github.com/orgs/webkrnl/packages/npm/package/server-core).
 
 The **server handler** of the Global wire protocol ([`docs/WIRE-PROTOCOL.md`](../../docs/WIRE-PROTOCOL.md)). It is runtime neutral: it uses `Request`, `Response` and timers, and no module of a runtime. A binding gives it the sockets and the HTTP requests of its runtime:
 
@@ -21,8 +21,8 @@ The handler does two jobs of the protocol:
 ```json
 {
   "dependencies": {
-    "@webkrnl/core": "0.1.0-rc.2",
-    "@webkrnl/server-core": "0.1.0-rc.2"
+    "@webkrnl/core": "1.0.0",
+    "@webkrnl/server-core": "1.0.0"
   }
 }
 ```

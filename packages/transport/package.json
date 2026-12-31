@@ -1,6 +1,6 @@
 {
   "name": "@webkrnl/transport",
-  "version": "0.1.0-rc.2",
+  "version": "1.0.0",
   "description": "The Transport subsystem of WebKrnl: the hub (Window transport), the Notification Center, the Queue, Realtime and Network, as its features.",
   "type": "module",
   "main": "./src/index.ts",

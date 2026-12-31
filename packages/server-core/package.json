@@ -1,6 +1,6 @@
 {
   "name": "@webkrnl/server-core",
-  "version": "0.1.0-rc.2",
+  "version": "1.0.0",
   "description": "The server handler of the Global wire protocol: runtime neutral, with Request and Response, for the runtime bindings.",
   "type": "module",
   "main": "./src/index.ts",

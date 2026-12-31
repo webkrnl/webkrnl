@@ -59,4 +59,4 @@ body:
     id: version
     attributes:
       label: Version
-      description: The version of the package, for example `0.1.0-rc.2` or a canary build.
+      description: The version of the package, for example `1.0.0` or a canary build.

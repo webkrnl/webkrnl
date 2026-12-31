@@ -1,6 +1,6 @@
 # <picture><source media="(prefers-color-scheme: dark)" srcset="../../brand/krnl-mark-dark.svg"><img src="../../brand/krnl-mark-light.svg" alt="" height="28"></picture> @webkrnl/diagnostics
 
-> **Release candidate (`0.1.0-rc.2`).** Not published yet. It ships with the next release, and it replaces `@webkrnl/logger` and `@webkrnl/analytics`.
+> **Release (`1.0.0`).** Published to [npm](https://www.npmjs.com/package/@webkrnl/diagnostics), [JSR](https://jsr.io/@webkrnl/diagnostics) and [GitHub Packages](https://github.com/orgs/webkrnl/packages/npm/package/diagnostics). It replaces `@webkrnl/logger` and `@webkrnl/analytics`.
 
 The **Diagnostics subsystem** of WebKrnl. Its id is `diagnostics`, and it has two features. Each feature is addressable: it has its own scope, and the kernel addresses it by its full id. No feature is centralized: each one can be disabled, and the whole subsystem can be unloaded.
 
@@ -14,8 +14,8 @@ The **Diagnostics subsystem** of WebKrnl. Its id is `diagnostics`, and it has tw
 ```json
 {
   "dependencies": {
-    "@webkrnl/core": "0.1.0-rc.2",
-    "@webkrnl/diagnostics": "0.1.0-rc.2"
+    "@webkrnl/core": "1.0.0",
+    "@webkrnl/diagnostics": "1.0.0"
   }
 }
 ```

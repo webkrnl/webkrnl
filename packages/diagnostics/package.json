@@ -1,6 +1,6 @@
 {
   "name": "@webkrnl/diagnostics",
-  "version": "0.1.0-rc.2",
+  "version": "1.0.0",
   "description": "The Diagnostics subsystem of WebKrnl: the Logger and Analytics, as its features.",
   "type": "module",
   "main": "./src/index.ts",

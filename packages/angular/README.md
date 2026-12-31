@@ -1,6 +1,6 @@
 # <picture><source media="(prefers-color-scheme: dark)" srcset="../../brand/krnl-mark-dark.svg"><img src="../../brand/krnl-mark-light.svg" alt="" height="28"></picture> @webkrnl/angular
 
-> **Release candidate (`0.1.0-rc.2`).** Not published yet. It ships with the next release.
+> **Release (`1.0.0`).** Published to [npm](https://www.npmjs.com/package/@webkrnl/angular), [JSR](https://jsr.io/@webkrnl/angular) and [GitHub Packages](https://github.com/orgs/webkrnl/packages/npm/package/angular).
 
 The **Angular adapter** of WebKrnl. Every WebKrnl view is an external store, so it becomes a read-only `Signal`, which a template or a `computed` reads. This package provides the platform to the injector of the application, and connects the Angular Router to Page scope. It adds no behavior that the core lacks.
 

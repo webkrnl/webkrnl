@@ -1,6 +1,6 @@
 # Getting started
 
-This page shows two ways to start: make a new app with the scaffolder, or add the packages to an app that exists. The packages are release candidates (`0.1.0-rc.2`). Their API can still change.
+This page shows two ways to start: make a new app with the scaffolder, or add the packages to an app that exists.
 
 ## Requirements
 
@@ -41,7 +41,7 @@ cd ../try-webkrnl && pnpm install && pnpm dev
 | Registry        | How to install                                                                                                        |
 | --------------- | --------------------------------------------------------------------------------------------------------------------- |
 | npm             | `npm install @webkrnl/platform`                                                                                       |
-| JSR             | `npx jsr add @webkrnl/platform`. For a release candidate, add its version, such as `@webkrnl/platform@0.1.0-rc.3`.    |
+| JSR             | `npx jsr add @webkrnl/platform`                                                                                       |
 | GitHub Packages | Add `@webkrnl:registry=https://npm.pkg.github.com` and an access token to your `.npmrc`. Then use the command of npm. |
 
 Use one version for all packages of WebKrnl.

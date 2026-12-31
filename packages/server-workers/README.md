@@ -1,6 +1,6 @@
 # <picture><source media="(prefers-color-scheme: dark)" srcset="../../brand/krnl-mark-dark.svg"><img src="../../brand/krnl-mark-light.svg" alt="" height="28"></picture> @webkrnl/server-workers
 
-> **Release candidate (`0.1.0-rc.2`).** Not published yet. It ships with the next release.
+> **Release (`1.0.0`).** Published to [npm](https://www.npmjs.com/package/@webkrnl/server-workers), [JSR](https://jsr.io/@webkrnl/server-workers) and [GitHub Packages](https://github.com/orgs/webkrnl/packages/npm/package/server-workers).
 
 The **Cloudflare Workers binding** of [`@webkrnl/server-core`](../server-core/README.md). An isolate of Workers does not share memory with another isolate, so the sockets of one audience must meet in one place. This binding sends the socket and the HTTP fallback from the Worker to a **Durable Object**, and the object runs one core.
 
@@ -9,9 +9,9 @@ The **Cloudflare Workers binding** of [`@webkrnl/server-core`](../server-core/RE
 ```json
 {
   "dependencies": {
-    "@webkrnl/core": "0.1.0-rc.2",
-    "@webkrnl/server-core": "0.1.0-rc.2",
-    "@webkrnl/server-workers": "0.1.0-rc.2"
+    "@webkrnl/core": "1.0.0",
+    "@webkrnl/server-core": "1.0.0",
+    "@webkrnl/server-workers": "1.0.0"
   }
 }
 ```

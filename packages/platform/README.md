@@ -1,6 +1,6 @@
 # <picture><source media="(prefers-color-scheme: dark)" srcset="../../brand/krnl-mark-dark.svg"><img src="../../brand/krnl-mark-light.svg" alt="" height="28"></picture> @webkrnl/platform
 
-> **Release candidate (`0.1.0-rc.2`).** Published to [GitHub Packages](https://github.com/orgs/webkrnl/packages/npm/package/platform) and [JSR](https://jsr.io/@webkrnl/platform).
+> **Release (`1.0.0`).** Published to [npm](https://www.npmjs.com/package/@webkrnl/platform), [JSR](https://jsr.io/@webkrnl/platform) and [GitHub Packages](https://github.com/orgs/webkrnl/packages/npm/package/platform).
 
 The **orchestrator** of WebKrnl. `createPlatform(options)` starts a chosen set of subsystems with one call, and connects them. So an app does not repeat the connections that each package leaves to it.
 

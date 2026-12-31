@@ -1,6 +1,6 @@
 {
   "name": "@webkrnl/server-workers",
-  "version": "0.1.0-rc.2",
+  "version": "1.0.0",
   "description": "The Cloudflare Workers binding of @webkrnl/server-core: a Worker that routes to a Durable Object, which runs the core.",
   "type": "module",
   "main": "./src/index.ts",

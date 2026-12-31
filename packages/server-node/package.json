@@ -1,6 +1,6 @@
 {
   "name": "@webkrnl/server-node",
-  "version": "0.1.0-rc.2",
+  "version": "1.0.0",
   "description": "The Node binding of @webkrnl/server-core: the socket on an http or https server (ws), and the HTTP fallback.",
   "type": "module",
   "main": "./src/index.ts",

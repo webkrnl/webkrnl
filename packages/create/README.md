@@ -1,6 +1,6 @@
 # <picture><source media="(prefers-color-scheme: dark)" srcset="../../brand/krnl-mark-dark.svg"><img src="../../brand/krnl-mark-light.svg" alt="" height="28"></picture> @webkrnl/create
 
-> **Release candidate (`0.1.0-rc.2`).** Published to [GitHub Packages](https://github.com/orgs/webkrnl/packages/npm/package/create) and [JSR](https://jsr.io/@webkrnl/create).
+> **Release (`1.0.0`).** Published to [npm](https://www.npmjs.com/package/@webkrnl/create), [JSR](https://jsr.io/@webkrnl/create) and [GitHub Packages](https://github.com/orgs/webkrnl/packages/npm/package/create).
 
 The **scaffolder** of WebKrnl. `npm init @webkrnl <folder>` writes an app that boots WebKrnl, with generated tests. It has no dependencies.
 

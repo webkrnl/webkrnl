@@ -1,6 +1,6 @@
 {
   "name": "@webkrnl/angular",
-  "version": "0.1.0-rc.2",
+  "version": "1.0.0",
   "description": "The Angular adapter of WebKrnl: view signals, provideWebKrnl, injectT and the Angular Router route source.",
   "type": "module",
   "main": "./src/index.ts",

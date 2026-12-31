@@ -1,6 +1,6 @@
 # <picture><source media="(prefers-color-scheme: dark)" srcset="../../brand/krnl-mark-dark.svg"><img src="../../brand/krnl-mark-light.svg" alt="" height="28"></picture> @webkrnl/next
 
-> **Release candidate (`0.1.0-rc.2`).** Not published yet. It ships with the next release.
+> **Release (`1.0.0`).** Published to [npm](https://www.npmjs.com/package/@webkrnl/next), [JSR](https://jsr.io/@webkrnl/next) and [GitHub Packages](https://github.com/orgs/webkrnl/packages/npm/package/next).
 
 The **Next wrapper** of [`@webkrnl/server-core`](../server-core/README.md). It adds only what Next needs to the binding of its runtime.
 
@@ -9,9 +9,9 @@ The **Next wrapper** of [`@webkrnl/server-core`](../server-core/README.md). It a
 ```json
 {
   "dependencies": {
-    "@webkrnl/core": "0.1.0-rc.2",
-    "@webkrnl/server-core": "0.1.0-rc.2",
-    "@webkrnl/next": "0.1.0-rc.2"
+    "@webkrnl/core": "1.0.0",
+    "@webkrnl/server-core": "1.0.0",
+    "@webkrnl/next": "1.0.0"
   }
 }
 ```

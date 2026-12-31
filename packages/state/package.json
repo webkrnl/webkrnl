@@ -1,6 +1,6 @@
 {
   "name": "@webkrnl/state",
-  "version": "0.1.0-rc.2",
+  "version": "1.0.0",
   "description": "The State subsystem of WebKrnl: Device, Settings, Storage and Sync, as its features.",
   "type": "module",
   "main": "./src/index.ts",

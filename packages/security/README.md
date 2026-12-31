@@ -1,6 +1,6 @@
 # <picture><source media="(prefers-color-scheme: dark)" srcset="../../brand/krnl-mark-dark.svg"><img src="../../brand/krnl-mark-light.svg" alt="" height="28"></picture> @webkrnl/security
 
-> **Release candidate (`0.1.0-rc.2`).** Not published yet. It ships with the next release, and it replaces `@webkrnl/auth`, `@webkrnl/crypto` and `@webkrnl/consent`.
+> **Release (`1.0.0`).** Published to [npm](https://www.npmjs.com/package/@webkrnl/security), [JSR](https://jsr.io/@webkrnl/security) and [GitHub Packages](https://github.com/orgs/webkrnl/packages/npm/package/security). It replaces `@webkrnl/auth`, `@webkrnl/crypto` and `@webkrnl/consent`.
 
 The **Security subsystem** of WebKrnl. Its id is `security`, and it has three features. Each feature is addressable: it has its own scope and its own packets, and the kernel addresses it by its full id. No feature is centralized: each one can be disabled, and the whole subsystem can be unloaded.
 
@@ -15,8 +15,8 @@ The **Security subsystem** of WebKrnl. Its id is `security`, and it has three fe
 ```json
 {
   "dependencies": {
-    "@webkrnl/core": "0.1.0-rc.2",
-    "@webkrnl/security": "0.1.0-rc.2"
+    "@webkrnl/core": "1.0.0",
+    "@webkrnl/security": "1.0.0"
   }
 }
 ```

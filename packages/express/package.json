@@ -1,6 +1,6 @@
 {
   "name": "@webkrnl/express",
-  "version": "0.1.0-rc.2",
+  "version": "1.0.0",
   "description": "The Express wrapper of @webkrnl/server-core: middleware for the HTTP fallback, and the socket on the server of app.listen.",
   "type": "module",
   "main": "./src/index.ts",

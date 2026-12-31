@@ -1,6 +1,6 @@
 {
   "name": "@webkrnl/server-deno",
-  "version": "0.1.0-rc.2",
+  "version": "1.0.0",
   "description": "The Deno binding of @webkrnl/server-core: a handler for Deno.serve, with Deno.upgradeWebSocket.",
   "type": "module",
   "main": "./src/index.ts",

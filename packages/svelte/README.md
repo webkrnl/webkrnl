@@ -1,6 +1,6 @@
 # <picture><source media="(prefers-color-scheme: dark)" srcset="../../brand/krnl-mark-dark.svg"><img src="../../brand/krnl-mark-light.svg" alt="" height="28"></picture> @webkrnl/svelte
 
-> **Release candidate (`0.1.0-rc.2`).** Not published yet. It ships with the next release.
+> **Release (`1.0.0`).** Published to [npm](https://www.npmjs.com/package/@webkrnl/svelte), [JSR](https://jsr.io/@webkrnl/svelte) and [GitHub Packages](https://github.com/orgs/webkrnl/packages/npm/package/svelte).
 
 The **Svelte adapter** of WebKrnl. Every WebKrnl view is an external store, so it becomes a `Readable` store of `svelte/store`. A component reads it with `$store`, and runes read it with `fromStore`. This package puts the platform in the context of the root component, and connects the router of SvelteKit to Page scope. It adds no behavior that the core lacks.
 

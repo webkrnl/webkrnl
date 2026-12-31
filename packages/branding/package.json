@@ -1,6 +1,6 @@
 {
   "name": "@webkrnl/branding",
-  "version": "0.1.0-rc.2",
+  "version": "1.0.0",
   "description": "The Branding subsystem of WebKrnl: the Design System and Translation, as its features.",
   "type": "module",
   "main": "./src/index.ts",

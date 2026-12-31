@@ -1,6 +1,6 @@
 # <picture><source media="(prefers-color-scheme: dark)" srcset="../../brand/krnl-mark-dark.svg"><img src="../../brand/krnl-mark-light.svg" alt="" height="28"></picture> @webkrnl/transport
 
-> **Release candidate (`0.1.0-rc.2`).** Not published yet. It ships with the next release, and it replaces `@webkrnl/hub`, `@webkrnl/notification`, `@webkrnl/queue`, `@webkrnl/realtime` and `@webkrnl/network`.
+> **Release (`1.0.0`).** Published to [npm](https://www.npmjs.com/package/@webkrnl/transport), [JSR](https://jsr.io/@webkrnl/transport) and [GitHub Packages](https://github.com/orgs/webkrnl/packages/npm/package/transport). It replaces `@webkrnl/hub`, `@webkrnl/notification`, `@webkrnl/queue`, `@webkrnl/realtime` and `@webkrnl/network`.
 
 The **Transport subsystem** of WebKrnl. Its id is `transport`, and it has five features. Each feature is addressable: it has its own scope and its own packets, and the kernel addresses it by its full id. The Queue and the Notification Center are centralized, so Transport is centralized: it starts first, and it cannot be disabled or unloaded. The other features can be disabled one by one.
 
@@ -17,8 +17,8 @@ The **Transport subsystem** of WebKrnl. Its id is `transport`, and it has five f
 ```json
 {
   "dependencies": {
-    "@webkrnl/core": "0.1.0-rc.2",
-    "@webkrnl/transport": "0.1.0-rc.2"
+    "@webkrnl/core": "1.0.0",
+    "@webkrnl/transport": "1.0.0"
   }
 }
 ```

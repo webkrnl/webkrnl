@@ -1,6 +1,6 @@
 # <picture><source media="(prefers-color-scheme: dark)" srcset="brand/krnl-logo-dark.svg"><img src="brand/krnl-logo-light.svg" alt="WebKrnl" height="128"></picture>
 
-> **Status: release candidate (`0.1.0-rc.2`).** All the packages work and have tests. An API can still change before `1.0.0`, so do not use WebKrnl in production yet.
+> **Status: stable.** All packages have the same version, and they follow [semantic versioning](https://semver.org). A change that breaks your code comes only with a new major version. The [changelog](CHANGELOG.md) has the changes.
 
 WebKrnl is a **platform runtime** for browser applications. Your app starts it one time, and gives it the work that must not fail: storage, network calls, authentication, sync and real-time messages. It does not depend on a framework.
 

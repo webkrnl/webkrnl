@@ -1,6 +1,6 @@
 {
   "name": "@webkrnl/next",
-  "version": "0.1.0-rc.2",
+  "version": "1.0.0",
   "description": "The Next wrapper of @webkrnl/server-core: the route handlers of the HTTP fallback (App Router).",
   "type": "module",
   "main": "./src/index.ts",

@@ -1,6 +1,6 @@
 # <picture><source media="(prefers-color-scheme: dark)" srcset="../../brand/krnl-mark-dark.svg"><img src="../../brand/krnl-mark-light.svg" alt="" height="28"></picture> @webkrnl/react
 
-> **Release candidate (`0.1.0-rc.2`).** Not published yet. It ships with the next release.
+> **Release (`1.0.0`).** Published to [npm](https://www.npmjs.com/package/@webkrnl/react), [JSR](https://jsr.io/@webkrnl/react) and [GitHub Packages](https://github.com/orgs/webkrnl/packages/npm/package/react).
 
 The **React adapter** of WebKrnl. Every WebKrnl view is an external store, so React reads it with `useSyncExternalStore`. This package makes it short, provides the platform to components, and connects a React Router data router to Page scope. It adds no behavior that the core lacks.
 

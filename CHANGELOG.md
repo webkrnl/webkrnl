@@ -2,7 +2,7 @@
 
 All `@webkrnl/*` packages have the same version. This page has one line for each change that you can see in your app.
 
-## Unreleased (after 0.1.0-rc.2)
+## 1.0.0 (2026-12-31)
 
 **Breaking**
 

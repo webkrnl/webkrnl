@@ -1,6 +1,6 @@
 {
   "name": "@webkrnl/nest",
-  "version": "0.1.0-rc.2",
+  "version": "1.0.0",
   "description": "The Nest wrapper of @webkrnl/server-core: the HTTP fallback and the socket on a Nest application, and a provider of the core.",
   "type": "module",
   "main": "./src/index.ts",

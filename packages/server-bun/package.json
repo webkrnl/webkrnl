@@ -1,6 +1,6 @@
 {
   "name": "@webkrnl/server-bun",
-  "version": "0.1.0-rc.2",
+  "version": "1.0.0",
   "description": "The Bun binding of @webkrnl/server-core: the fetch and websocket handlers of Bun.serve.",
   "type": "module",
   "main": "./src/index.ts",

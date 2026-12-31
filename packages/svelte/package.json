@@ -1,6 +1,6 @@
 {
   "name": "@webkrnl/svelte",
-  "version": "0.1.0-rc.2",
+  "version": "1.0.0",
   "description": "The Svelte adapter of WebKrnl: view stores, the platform context, translator and the SvelteKit route source.",
   "type": "module",
   "main": "./src/index.ts",
