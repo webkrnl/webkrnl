@@ -1,9 +1,113 @@
-/* The title of a page has a gradient. A theme with high contrast keeps the plain color. */
-@media (prefers-contrast: no-preference) and (forced-colors: none) {
-  :root:not([data-contrast='more']) .tdc-title h1 {
-    background-image: linear-gradient(160deg, var(--ds-color-primary), var(--ds-color-text) 60%);
-    background-clip: text;
-    color: transparent;
+/*
+ * The green of WebKrnl on the site. The tokens of the theme give the page, the panels and the text their colors
+ * (tsdocurator.config.yaml). These rules are for the parts that need more than one color of the theme.
+ *
+ * A theme with high contrast keeps its plain colors, and so does a system with forced colors. The theme script
+ * writes `data-contrast` on each page, also when the contrast comes from the system.
+ */
+@media (forced-colors: none) {
+  :root:not([data-contrast='more']) {
+    /* Green text. On the dark panels, the green of the accent alone has a contrast of less than 4.5:1. */
+    --krnl-green-text: light-dark(
+      var(--ds-color-primary),
+      color-mix(in srgb, var(--ds-color-primary) 60%, var(--ds-color-text))
+    );
+
+    /* tsdocurator has its own blue for the light theme with liquid glass. */
+    &[data-color-scheme='light'][data-glass='on'] {
+      --ds-color-page-image: linear-gradient(
+        140deg,
+        rgba(63, 138, 92, 0.3),
+        rgba(63, 138, 92, 0) 46%,
+        rgba(116, 185, 142, 0.4)
+      );
+      --ds-color-panel: rgba(201, 226, 211, 0.6);
+      --ds-color-surface: rgba(255, 255, 255, 0.68);
+      --ds-color-surface-raised: rgba(205, 228, 214, 0.6);
+      --ds-glass-rim:
+        inset 0 1px 0 rgba(255, 255, 255, 0.95), inset 0 0 0 1px rgba(255, 255, 255, 0.5),
+        inset 0 -1px 0 rgba(31, 90, 55, 0.2);
+    }
+
+    /*
+     * The header and the bar below it are one green sheet, in the light theme and in the dark one. The menus of
+     * the header are in it, so they get its colors too.
+     */
+    & :is(.tdc-header, .tdc-bar) {
+      color-scheme: dark;
+      --ds-color-page: #1f5a37;
+      --ds-color-surface: #1f5a37;
+      --ds-color-surface-solid: #1f5a37;
+      --ds-color-surface-raised: #2a6843;
+      --ds-color-panel-solid: #2a6843;
+      --ds-color-text: #ffffff;
+      --ds-color-text-muted: #dcefe3;
+      --ds-color-border: rgba(220, 239, 227, 0.42);
+      --ds-color-border-strong: #ffffff;
+      --ds-color-primary: #cfeada;
+      --ds-color-on-primary: #13231a;
+      --ds-color-accent-line: #a5d3b7;
+      --ds-color-meta: #cfeada;
+      --ds-color-focus: #ffffff;
+      --ds-color-danger: #ffd0cc;
+      --tdc-accent-text: #cfeada;
+    }
+
+    & .tdc-header {
+      color: var(--ds-color-text);
+    }
+
+    & .tdc-bar {
+      color: var(--ds-color-text-muted);
+    }
+
+    & .tdc-header::before {
+      background: linear-gradient(90deg, #1f5a37, #2a6843 55%, #1f5a37);
+      opacity: 1;
+    }
+
+    /* The logo is on the green sheet, so it is always the one for dark backgrounds. */
+    & .tdc-header .tdc-logo-light {
+      display: none;
+    }
+
+    & .tdc-header .tdc-logo-dark {
+      display: inline;
+    }
+
+    /* The title of a page has a gradient. */
+    & .tdc-title h1 {
+      background-image: linear-gradient(
+        100deg,
+        var(--ds-color-primary),
+        var(--ds-color-accent-line)
+      );
+      background-clip: text;
+      color: transparent;
+    }
+
+    /* The other headings have one color. */
+    & .tdc-main :is(h2, h3, h4),
+    & :is(.tdc-sidebar, .tdc-rail) :is(h2, h3, .tdc-side-overview) {
+      color: var(--krnl-green-text);
+    }
+
+    /* The page that you read has a label in the navigation. */
+    & :is(.tdc-side-list, .tdc-side-tree) a[aria-current] {
+      border-radius: var(--ds-radius-sm);
+      background: var(--ds-color-primary);
+      box-shadow: 0 0 0 0.25rem var(--ds-color-primary);
+      color: var(--ds-color-on-primary);
+    }
+
+    & .tdc-main :is(.tdc-md, .tdc-document) :is(p, li, td) a:not(.tdc-badge) {
+      color: var(--krnl-green-text);
+    }
+
+    & .tdc-main :is(.tdc-params, .tdc-table) th {
+      background: var(--ds-color-surface-raised);
+      color: var(--krnl-green-text);
+    }
   }
 }
 

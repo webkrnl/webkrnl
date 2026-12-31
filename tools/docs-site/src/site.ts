@@ -151,8 +151,8 @@ const MARK =
 const MESSAGE_STYLE =
   ':root{color-scheme:light dark}' +
   'body{font:1rem/1.5 system-ui,sans-serif;max-width:40rem;margin:15vh auto;padding:0 1rem;' +
-  'background:light-dark(#f3f4f5,#17191c);color:light-dark(#1f2124,#e4e5e7)}' +
-  'a{color:light-dark(#1f5a37,#74b98e)}';
+  'background:light-dark(#e3f0e8,#0f2017);color:light-dark(#13231a,#ecf6f0)}' +
+  'a{color:light-dark(#1f5a37,#a5d3b7)}';
 
 /**
  * @summary Shows a page with one message, for a sign-in that did not work.
